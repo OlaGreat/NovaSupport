@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
+import test from "node:test";
 import fc from "fast-check";
 import { createApp } from "./app.js";
 
@@ -68,18 +69,6 @@ async function sendRequest(
     opts.body = JSON.stringify(body);
   }
   return fetch(`${baseUrl}${path}`, opts);
-}
-
-// ── Test runner ────────────────────────────────────────────────────────────
-
-async function runTest(name: string, fn: () => Promise<void>) {
-  try {
-    await fn();
-    console.log(`PASS ${name}`);
-  } catch (err) {
-    console.error(`FAIL ${name}`);
-    throw err;
-  }
 }
 
 // ── Property 1: Global limiter enforces its threshold ──────────────────────
@@ -358,37 +347,50 @@ async function testProperty6() {
   }
 }
 
-// ── Main ───────────────────────────────────────────────────────────────────
+// ── Test runner registration ───────────────────────────────────────────────
+// Each property is registered as a real node:test case so the Node test
+// runner discovers, executes, and reports them individually. A failing
+// property now fails its own test instead of crashing the whole --test
+// process via process.exit(1).
 
-async function main() {
-  await runTest(
-    "Property 1: global limiter enforces its threshold (fast-check × 100 + boundary)",
-    testProperty1
-  );
-  await runTest(
-    "Property 2: write limiter enforces its threshold (fast-check × 100 + boundary)",
-    testProperty2
-  );
-  await runTest(
-    "Property 3: 429 responses always carry a JSON error body (fast-check × 10)",
-    testProperty3
-  );
-  await runTest(
-    "Property 4: rate limit headers present on all responses (fast-check × 100)",
-    testProperty4
-  );
-  await runTest(
-    "Property 5: write requests count against the global limit (fast-check × 100)",
-    testProperty5
-  );
-  await runTest(
-    "Property 6: profile creation limiter enforces 3-per-hour threshold (fast-check × 10 + boundary)",
-    testProperty6
-  );
-}
+test(
+  "Property 1: global limiter enforces its threshold (fast-check × 100 + boundary)",
+  async () => {
+    await testProperty1();
+  }
+);
 
-main().catch((err) => {
-  console.error("Property-based tests failed.");
-  console.error(err);
-  process.exit(1);
-});
+test(
+  "Property 2: write limiter enforces its threshold (fast-check × 100 + boundary)",
+  async () => {
+    await testProperty2();
+  }
+);
+
+test(
+  "Property 3: 429 responses always carry a JSON error body (fast-check × 10)",
+  async () => {
+    await testProperty3();
+  }
+);
+
+test(
+  "Property 4: rate limit headers present on all responses (fast-check × 100)",
+  async () => {
+    await testProperty4();
+  }
+);
+
+test(
+  "Property 5: write requests count against the global limit (fast-check × 100)",
+  async () => {
+    await testProperty5();
+  }
+);
+
+test(
+  "Property 6: profile creation limiter enforces 3-per-hour threshold (fast-check × 10 + boundary)",
+  async () => {
+    await testProperty6();
+  }
+);
