@@ -1227,7 +1227,6 @@ mod test {
         use soroban_sdk::testutils::Events as _;
         use soroban_sdk::TryFromVal as _;
 
-    fn two_step_admin_rotation_transfers_authority() {
         let e = Env::default();
         e.mock_all_auths();
         let contract_id = e.register(SupportPageContract, ());
@@ -1260,7 +1259,18 @@ mod test {
         let ev = SupportEvent::try_from_val(&e, &support_ev.2).unwrap();
         assert_eq!(ev.asset, asset);
         assert_eq!(ev.amount, 500_i128);
+    }
+
+    #[test]
+    fn two_step_admin_rotation_transfers_authority() {
+        let e = Env::default();
+        e.mock_all_auths();
+        let contract_id = e.register(SupportPageContract, ());
+        let client = SupportPageContractClient::new(&e, &contract_id);
+
+        let admin = Address::generate(&e);
         let next_admin = Address::generate(&e);
+
         client.initialize(&admin);
 
         client.propose_admin(&next_admin);
