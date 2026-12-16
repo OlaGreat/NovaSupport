@@ -3258,8 +3258,8 @@ All errors return JSON with an \`error\` field and optional \`code\`:
 
     const orderClause =
       sort === "transaction_count"
-        ? 'ORDER BY transaction_count DESC, total_amount DESC'
-        : 'ORDER BY total_amount DESC, transaction_count DESC';
+        ? 'ORDER BY transaction_count DESC, total_amount DESC, "supporterAddress" ASC, "assetCode" ASC'
+        : 'ORDER BY total_amount DESC, transaction_count DESC, "supporterAddress" ASC, "assetCode" ASC';
 
     const rows: any[] = await prisma.$queryRawUnsafe(
       `SELECT "supporterAddress", "assetCode", "assetIssuer", SUM(amount) as total_amount, COUNT(*) as transaction_count
@@ -4030,7 +4030,13 @@ All errors return JSON with an \`error\` field and optional \`code\`:
       const [analytics, recentTransactions] = await Promise.all([
         getAnalytics(profile.id, start, end, "json"),
         prisma.supportTransaction.findMany({
-          where: { profileId: profile.id, status: "SUCCESS" },
+          where: {
+            profileId: profile.id,
+            status: "SUCCESS",
+            ...(start || end
+              ? { createdAt: { ...(start ? { gte: start } : {}), ...(end ? { lte: end } : {}) } }
+              : {}),
+          },
           orderBy: [{ createdAt: "desc" }, { id: "desc" }],
           take: limit,
           skip: offset,
