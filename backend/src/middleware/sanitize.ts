@@ -4,17 +4,27 @@ import { BlockList, isIP } from "node:net";
 import { logger } from "../logger.js";
 import { validatePublicUrl } from "../utils/url-validator.js";
 
+// Mirrors the BLOCKED_RANGES set in utils/url-validator.ts so both the
+// synchronous literal-IP check (normalizeUrl) and the DNS-based check
+// (validatePublicUrl) cover the same class of unroutable addresses (#1609).
 const PRIVATE_IP_RANGES = new BlockList();
-PRIVATE_IP_RANGES.addSubnet("0.0.0.0", 8, "ipv4");
-PRIVATE_IP_RANGES.addSubnet("127.0.0.0", 8, "ipv4");
-PRIVATE_IP_RANGES.addSubnet("10.0.0.0", 8, "ipv4");
-PRIVATE_IP_RANGES.addSubnet("172.16.0.0", 12, "ipv4");
-PRIVATE_IP_RANGES.addSubnet("192.168.0.0", 16, "ipv4");
-PRIVATE_IP_RANGES.addSubnet("169.254.0.0", 16, "ipv4");
-PRIVATE_IP_RANGES.addSubnet("::1", 128, "ipv6");
-PRIVATE_IP_RANGES.addSubnet("::", 128, "ipv6");
-PRIVATE_IP_RANGES.addSubnet("fc00::", 7, "ipv6");
-PRIVATE_IP_RANGES.addSubnet("fe80::", 10, "ipv6");
+// IPv4
+PRIVATE_IP_RANGES.addSubnet("0.0.0.0", 8, "ipv4");     // "this network" / unspecified
+PRIVATE_IP_RANGES.addSubnet("10.0.0.0", 8, "ipv4");     // private
+PRIVATE_IP_RANGES.addSubnet("100.64.0.0", 10, "ipv4");  // carrier-grade NAT (CGNAT)
+PRIVATE_IP_RANGES.addSubnet("127.0.0.0", 8, "ipv4");    // loopback
+PRIVATE_IP_RANGES.addSubnet("169.254.0.0", 16, "ipv4"); // link-local (cloud metadata)
+PRIVATE_IP_RANGES.addSubnet("172.16.0.0", 12, "ipv4");  // private
+PRIVATE_IP_RANGES.addSubnet("192.168.0.0", 16, "ipv4"); // private
+PRIVATE_IP_RANGES.addSubnet("224.0.0.0", 4, "ipv4");    // multicast
+PRIVATE_IP_RANGES.addSubnet("240.0.0.0", 4, "ipv4");    // reserved, incl. broadcast
+// IPv6
+PRIVATE_IP_RANGES.addAddress("::", "ipv6");              // unspecified
+PRIVATE_IP_RANGES.addAddress("::1", "ipv6");             // loopback
+PRIVATE_IP_RANGES.addSubnet("fc00::", 7, "ipv6");        // unique local (fc00::/7)
+PRIVATE_IP_RANGES.addSubnet("fe80::", 10, "ipv6");       // link-local
+PRIVATE_IP_RANGES.addSubnet("fec0::", 10, "ipv6");       // deprecated site-local
+PRIVATE_IP_RANGES.addSubnet("ff00::", 8, "ipv6");        // multicast
 
 function isPrivateHostname(hostname: string): boolean {
   if (hostname === "localhost") return true;
@@ -481,11 +491,11 @@ export async function sanitizeBody(
   next();
 }
 
-export function sanitizeQuery(
+export async function sanitizeQuery(
   req: Request,
   _res: Response,
   next: NextFunction,
-): void {
+): Promise<void> {
   if (!req.query || typeof req.query !== "object") return next();
 
   let changed = false;
@@ -517,6 +527,21 @@ export function sanitizeQuery(
       sanitized[key] = sanitizedArray;
     } else {
       sanitized[key] = value;
+    }
+  }
+
+  // Apply the same DNS-based SSRF check to URL fields in query strings that
+  // sanitizeBody already applies to body URL fields (#1607). Without this, a
+  // hostname that resolves to a private/internal IP passes untouched when
+  // supplied as a query parameter.
+  for (const [key, value] of Object.entries(sanitized)) {
+    if (typeof value === "string" && URL_FIELDS.has(key) && value.length > 0) {
+      const violation = await validatePublicUrl(value);
+      if (violation) {
+        sanitized[key] = "";
+        violations.push(`${key}: ${violation}`);
+        changed = true;
+      }
     }
   }
 

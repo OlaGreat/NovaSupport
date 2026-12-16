@@ -134,6 +134,17 @@ export function createWebhookWorker(
         return;
       }
 
+      // Read the persisted attempt count from the DB so this path and the
+      // SQL-polling path (webhook-processor.ts) stay consistent. BullMQ sets
+      // defaultJobOptions.attempts = 1 and each delivery is enqueued only
+      // once, so job.attemptsMade is always 0 here — it never reflects how
+      // many retries the polling path has already made (#1606).
+      const deliveryRow = await prisma.webhookDelivery.findUnique({
+        where: { id: deliveryId },
+        select: { attemptCount: true },
+      });
+      const priorAttempts = deliveryRow?.attemptCount ?? 0;
+
       const result = await deliverWebhook(url, signingKey, payload);
 
       if (result.status === "success") {
@@ -141,7 +152,7 @@ export function createWebhookWorker(
           where: { id: deliveryId, status: "processing", updatedAt: claimedAt },
           data: {
             status: "success",
-            attemptCount: job.attemptsMade + 1,
+            attemptCount: priorAttempts + 1,
             lastError: null,
           },
         });
@@ -151,12 +162,12 @@ export function createWebhookWorker(
         );
         Metrics.webhooksDelivered();
       } else {
-        const nextAttempt = job.attemptsMade + 1;
+        const nextAttempt = priorAttempts + 1;
         const willRetry = result.willRetry && shouldRetry(nextAttempt);
 
         let nextRetryAt: Date | null = null;
         if (willRetry) {
-          const delayMs = getNextRetryDelay(job.attemptsMade);
+          const delayMs = getNextRetryDelay(priorAttempts);
           if (delayMs !== null) {
             nextRetryAt = new Date(Date.now() + delayMs);
           }

@@ -366,7 +366,7 @@ describe("name field length cap (#1521)", () => {
 });
 
 describe("sanitizeQuery array values (#1523)", () => {
-  function runQuery(query: Record<string, unknown>): Record<string, unknown> {
+  async function runQuery(query: Record<string, unknown>): Promise<Record<string, unknown>> {
     const req = {
       query,
       method: "GET",
@@ -374,50 +374,48 @@ describe("sanitizeQuery array values (#1523)", () => {
       ip: "127.0.0.1",
       get: () => undefined,
     } as unknown as Request;
-    let nextCalled = false;
-    sanitizeQuery(req, {} as Response, () => {
-      nextCalled = true;
+    await new Promise<void>((resolve) => {
+      sanitizeQuery(req, {} as Response, () => { resolve(); });
     });
-    assert.ok(nextCalled, "next() must be called");
     return req.query as Record<string, unknown>;
   }
 
-  it("strips HTML from items of an unknown array parameter", () => {
-    const query = runQuery({ tag: ["<script>alert(1)</script>safe", "<b>bold</b>"] });
+  it("strips HTML from items of an unknown array parameter", async () => {
+    const query = await runQuery({ tag: ["<script>alert(1)</script>safe", "<b>bold</b>"] });
     assert.deepStrictEqual(query.tag, ["safe", "bold"]);
   });
 
-  it("applies the field's own rules to a known array parameter", () => {
-    const query = runQuery({ username: ["  MixedCase  ", "x".repeat(40)] });
+  it("applies the field's own rules to a known array parameter", async () => {
+    const query = await runQuery({ username: ["  MixedCase  ", "x".repeat(40)] });
     const [lowered, capped] = query.username as string[];
     assert.strictEqual(lowered, "mixedcase");
     assert.strictEqual(capped.length, 32);
   });
 
-  it("caps a repeated name parameter like a single one", () => {
-    const query = runQuery({ name: ["n".repeat(100)] });
+  it("caps a repeated name parameter like a single one", async () => {
+    const query = await runQuery({ name: ["n".repeat(100)] });
     assert.strictEqual((query.name as string[])[0].length, 64);
   });
 
-  it("validates URL items of a repeated url parameter", () => {
-    const query = runQuery({ url: ["javascript:alert(1)", "example.com"] });
+  it("validates URL items of a repeated url parameter", async () => {
+    const query = await runQuery({ url: ["javascript:alert(1)", "example.com"] });
     assert.deepStrictEqual(query.url, ["", "https://example.com/"]);
   });
 
-  it("validates social handle items", () => {
-    const query = runQuery({ twitterHandle: ["@valid_handle"] });
+  it("validates social handle items", async () => {
+    const query = await runQuery({ twitterHandle: ["@valid_handle"] });
     assert.deepStrictEqual(query.twitterHandle, ["valid_handle"]);
   });
 
-  it("treats array items the same way as a single value of the same key", () => {
-    const single = runQuery({ bio: "<img src=x onerror=alert(1)>hi" });
-    const repeated = runQuery({ bio: ["<img src=x onerror=alert(1)>hi"] });
+  it("treats array items the same way as a single value of the same key", async () => {
+    const single = await runQuery({ bio: "<img src=x onerror=alert(1)>hi" });
+    const repeated = await runQuery({ bio: ["<img src=x onerror=alert(1)>hi"] });
     assert.deepStrictEqual(repeated.bio, [single.bio]);
   });
 
-  it("leaves non-string array items and clean values unchanged", () => {
+  it("leaves non-string array items and clean values unchanged", async () => {
     const nested = { inner: "value" };
-    const query = runQuery({ page: "2", ids: ["a", nested] });
+    const query = await runQuery({ page: "2", ids: ["a", nested] });
     assert.strictEqual(query.page, "2");
     assert.deepStrictEqual(query.ids, ["a", nested]);
   });
