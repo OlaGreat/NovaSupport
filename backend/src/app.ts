@@ -52,7 +52,7 @@ import {
 } from "./services/verify-transaction.js";
 import { checkAndAwardBadges } from "./services/badge-awarder.js";
 import { getMetricsText } from "./metrics.js";
-import { validateWebhookUrl } from "./utils/url-validator.js";
+import { validateWebhookUrl, validatePublicUrl } from "./utils/url-validator.js";
 import {
   resolveStellarNetwork,
   stellarNetworkLabel,
@@ -2339,6 +2339,25 @@ All errors return JSON with an \`error\` field and optional \`code\`:
         }
         if (ghData.githubHandle) {
           ghData.githubHandle = sanitizeString("githubHandle", ghData.githubHandle).result || null;
+        }
+
+        // Apply the same DNS-based SSRF check that sanitizeBody runs on body
+        // URL fields (#1608). sanitizeString only does a synchronous literal-IP
+        // check; a hostname that resolves to a private/internal IP via DNS
+        // would otherwise pass through here unchecked.
+        if (ghData.websiteUrl) {
+          const wsViolation = await validatePublicUrl(ghData.websiteUrl);
+          if (wsViolation) {
+            req.log.warn({ githubUsername, field: "websiteUrl", reason: wsViolation }, "GitHub import: websiteUrl blocked by SSRF check");
+            ghData.websiteUrl = null;
+          }
+        }
+        if (ghData.avatarUrl) {
+          const avViolation = await validatePublicUrl(ghData.avatarUrl);
+          if (avViolation) {
+            req.log.warn({ githubUsername, field: "avatarUrl", reason: avViolation }, "GitHub import: avatarUrl blocked by SSRF check");
+            ghData.avatarUrl = null;
+          }
         }
 
         const updated = await prisma.profile.update({
