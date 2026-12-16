@@ -1672,7 +1672,11 @@ All errors return JSON with an \`error\` field and optional \`code\`:
       }
 
       const profileId = profile.id;
-      const where = { profileId, status: "SUCCESS" };
+      // Filter consistently across all three aggregates: only SUCCESS
+      // transactions with a known supporterAddress, so uniqueSupporters,
+      // assetTotals, and firstSupportedAt/lastSupportedAt all reflect the
+      // same set of rows (#1605).
+      const where = { profileId, status: "SUCCESS", supporterAddress: { not: null } };
 
       const [uniqueSupportersCount, assetGroups, aggregates] = await Promise.all([
         prisma.$queryRaw<{ count: number }[]>`
@@ -1697,11 +1701,14 @@ All errors return JSON with an \`error\` field and optional \`code\`:
 
       const totalTransactions = assetGroups.reduce((acc: number, g: any) => acc + g._count, 0);
 
+      // Sort alphabetically by assetCode so assets are presented in a stable,
+      // meaningful order rather than by raw decimal amount across incompatible
+      // asset types (#1604).
       const assetTotals = assetGroups.map((g: any) => ({
         assetCode: g.assetCode,
         assetIssuer: g.assetIssuer,
         total: g._sum.amount ? g._sum.amount.toFixed(7) : "0.0000000",
-      })).sort((a, b) => Number(b.total) - Number(a.total));
+      })).sort((a, b) => a.assetCode.localeCompare(b.assetCode));
 
       res.json({
         totalTransactions,
