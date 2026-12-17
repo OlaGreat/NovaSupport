@@ -111,6 +111,15 @@ describe("fetchGitHubProfile", () => {
     }
   });
 
+  it("classifies a 429 without rate-limit headers as rate limited", async () => {
+    const restore = mockFetch(() => new Response(null, { status: 429 }));
+    try {
+      await assert.rejects(() => fetchGitHubProfile("anyone"), GitHubRateLimitError);
+    } finally {
+      restore();
+    }
+  });
+
   it("throws GitHubFetchError on 403 without rate-limit headers", async () => {
     const restore = mockFetch(() =>
       new Response(null, {
