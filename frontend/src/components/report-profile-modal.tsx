@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef } from "react";
 import FocusTrap from "focus-trap-react";
 import { Flag, X } from "lucide-react";
 import { API_BASE_URL } from "@/lib/config";
@@ -29,6 +29,8 @@ export function ReportProfileModal({
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const requestIdRef = useRef(0);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   const openModal = useCallback(() => {
     setOpen(true);
@@ -39,6 +41,10 @@ export function ReportProfileModal({
   }, []);
 
   const closeModal = useCallback(() => {
+    requestIdRef.current += 1;
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    setSubmitting(false);
     setOpen(false);
   }, []);
 
@@ -49,6 +55,10 @@ export function ReportProfileModal({
 
       setSubmitting(true);
       setError(null);
+      const requestId = ++requestIdRef.current;
+      const controller = new AbortController();
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = controller;
 
       try {
         const res = await fetch(
@@ -57,8 +67,11 @@ export function ReportProfileModal({
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ reason, details: details.trim() || undefined }),
+            signal: controller.signal,
           },
         );
+
+        if (requestId !== requestIdRef.current) return;
 
         if (res.status === 429) {
           setError(
@@ -77,10 +90,14 @@ export function ReportProfileModal({
         }
 
         setSubmitted(true);
-      } catch {
+      } catch (error) {
+        if (requestId !== requestIdRef.current || (error instanceof DOMException && error.name === "AbortError")) return;
         setError("Connection error. Please check your network and try again.");
       } finally {
-        setSubmitting(false);
+        if (requestId === requestIdRef.current) {
+          abortControllerRef.current = null;
+          setSubmitting(false);
+        }
       }
     },
     [username, reason, details],

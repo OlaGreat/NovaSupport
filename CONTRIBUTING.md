@@ -154,6 +154,7 @@ All pull requests must pass the following CI status checks before merging to `ma
 - **Frontend CI** — installs dependencies, runs tests (`npm test`), runs lint, and builds the Next.js app (`npm run build`)
 - **Backend CI** — generates the Prisma client, applies migrations, runs lint (`npm run lint`), runs backend tests (`npm run test`), and compiles TypeScript (`npm run build`)
 - **Contract CI** — runs contract tests (`cargo test`) and builds the contract for the WASM target (`cargo build --target wasm32-unknown-unknown --release`)
+- **E2E (Playwright)** — installs Chromium, builds the frontend, and runs the end-to-end browser tests (`npm run test:e2e`)
 
 Each workflow runs on `pull_request` events for its respective directory and on `push` to `main`. The contract deploy workflow is triggered manually via `workflow_dispatch`.
 
@@ -167,6 +168,7 @@ Each workflow runs on `pull_request` events for its respective directory and on 
    - `Frontend checks` (Frontend CI)
    - `Backend checks` (Backend CI)
    - `Contract checks` (Contract CI)
+   - `Playwright E2E` (E2E workflow)
 6. Enable **Require a pull request before merging**
 7. Optionally enable **Require conversation resolution before merging**
 8. Save the ruleset

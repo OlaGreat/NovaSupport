@@ -38,7 +38,7 @@ The backend is a Node.js + Express service responsible for:
 - **recurring-support scheduler** — processes active `RecurringSupport` records at their configured frequency and records executions
 - **weekly digest job** — emails creators a summary of their support activity over the past week
 - **automated badge-award system** — evaluates milestone conditions after each support event and awards badges when thresholds are crossed
-- **Stellar federation support** — resolves `*stellar.link` federation addresses to wallet public keys so creators can use human-readable addresses
+- **Stellar federation support** — resolves federation addresses on the configured `novasupport.xyz` domain (for example, `name*novasupport.xyz`) to wallet public keys so creators can use human-readable addresses
 
 Why this choice:
 
