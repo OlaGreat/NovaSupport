@@ -110,7 +110,9 @@ jobs:
             --wasm wasm/support_page.wasm \
             --source deployer \
             --network "$NETWORK" \
-            --ignore-checks 2>&1 | tail -1)
+            --ignore-checks \
+            -- \
+            --expected_admin "${{ secrets.STELLAR_ADMIN_ADDRESS }}" 2>&1 | tail -1)
 
           echo "contract_id=$CONTRACT_ID" >> "$GITHUB_OUTPUT"
           echo "Deployed contract ID: $CONTRACT_ID"

@@ -22,7 +22,8 @@ Error codes are organized into ranges by category:
 | 3    | `NegativeAmount`   | Amount cannot be negative                       |
 | 4    | `EmptyMessage`     | Message cannot be empty when required           |
 | 5    | `MessageTooLong`   | Message exceeds maximum length (280 characters) |
-| 6    | `InvalidAssetCode` | Asset code is invalid or empty                  |
+| 6    | `InvalidAssetCode` | Asset code is invalid or does not match the token symbol |
+| 7    | `InvalidRecipient` | Recipient is invalid, including self-support     |
 
 ### Authorization Errors (100-199)
 
@@ -32,12 +33,13 @@ Error codes are organized into ranges by category:
 
 ### Contract State Errors (200-299)
 
-| Code | Error Name               | Description                           |
-| ---- | ------------------------ | ------------------------------------- |
-| 200  | `ContractPaused`         | Contract is currently paused          |
-| 201  | `ContractNotInitialized` | Contract has not been initialized     |
-| 202  | `AlreadyInitialized`     | Contract has already been initialized |
+| Code | Error Name                | Description                                |
+| ---- | ------------------------- | ------------------------------------------ |
+| 200  | `ContractPaused`          | Contract is currently paused               |
+| 201  | `ContractNotInitialized`  | Contract has not been initialized          |
+| 202  | `AlreadyInitialized`      | Contract has already been initialized      |
 | 203  | `NoPendingAdmin`         | No pending administrator proposal exists |
+| 204  | `UnauthorizedInitializer` | Initializer differs from deployment-time administrator |
 
 ### Balance and Transfer Errors (300-399)
 
