@@ -111,14 +111,15 @@ stellar config network list
 stellar config network current
 
 # Try again with explicit network flag
-stellar contract deploy --network testnet --source mykey --wasm <path>
+stellar contract deploy --network testnet --source mykey --wasm <path> \
+  -- --expected_admin <ADMIN_ADDRESS>
 ```
 
 ### Common Invocation Errors
 
 #### Error: "ContractNotInitialized"
 
-**Cause:** The `initialize()` function hasn't been called yet.
+**Cause:** The `initialize()` function hasn't been called yet, or the supplied admin does not match the administrator committed during deployment.
 
 **Solution:**
 
@@ -129,6 +130,13 @@ stellar contract invoke \
   --source mykey \
   -- initialize \
   --admin <ADMIN_ADDRESS>
+```
+
+The contract deployment must include the same administrator as a constructor argument:
+
+```bash
+stellar contract deploy --wasm <path> --source mykey --network testnet \
+  -- --expected_admin <ADMIN_ADDRESS>
 ```
 
 #### Error: "ContractPaused"
@@ -557,7 +565,7 @@ The script (`scripts/estimate-gas.js`) simulates four scenarios — minimal, med
 3. **Reuse recipient entries** — The first support for a new recipient costs slightly more due to storage creation. Subsequent supports to the same recipient are cheaper.
 4. **Set a sensible fee bump budget** — Use `BASE_FEE = 1000` stroops (10× default) during peak hours. The Stellar CLI `--fee` flag accepts stroops.
 5. **Pre-fund the contract account** — Ensure the contract account has sufficient XLM for rent and minimum balance to avoid failed transactions due to insufficient funds.
-6. **Avoid unnecessary re-initialization** — `initialize()` stores admin and paused keys once. Calling it again returns an error (no wasted gas), but calling it in error paths wastes CPU.
+6. **Avoid unnecessary re-initialization** — `initialize()` stores admin and paused keys once. Its admin must match the immutable address supplied to the deployment constructor.
 
 ### Example: checking fee before submitting (JavaScript)
 

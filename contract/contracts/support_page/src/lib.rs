@@ -26,6 +26,7 @@ pub enum Error {
     ContractNotInitialized = 201,
     AlreadyInitialized = 202,
     NoPendingAdmin = 203,
+    UnauthorizedInitializer = 204,
 
     // Balance and transfer errors (300-399)
     InsufficientBalance = 300,
@@ -47,6 +48,7 @@ pub enum DataKey {
     RecipientCount(Address),
     RecipientTotal(Address, Address), // (Recipient, Asset)
     Admin,
+    ExpectedAdmin,
     PendingAdmin,
     Paused,
     SupporterSeen(Address, Address),
@@ -69,14 +71,28 @@ pub struct SupportPageContract;
 
 #[contractimpl]
 impl SupportPageContract {
+    pub fn __constructor(e: Env, expected_admin: Address) {
+        e.storage()
+            .instance()
+            .set(&DataKey::ExpectedAdmin, &expected_admin);
+    }
+
     pub fn initialize(e: Env, admin: Address) -> Result<(), Error> {
-        // Check if already initialized
         if e.storage().persistent().has(&DataKey::Admin) {
             return Err(Error::AlreadyInitialized);
         }
-        
+
+        let expected_admin: Address = e
+            .storage()
+            .instance()
+            .get(&DataKey::ExpectedAdmin)
+            .ok_or(Error::ContractNotInitialized)?;
+        if admin != expected_admin {
+            return Err(Error::UnauthorizedInitializer);
+        }
+
         admin.require_auth();
-        
+
         e.storage().persistent().set(&DataKey::Admin, &admin);
         e.storage()
             .persistent()
@@ -85,7 +101,11 @@ impl SupportPageContract {
         e.storage()
             .persistent()
             .extend_ttl(&DataKey::Paused, LEDGERS_THRESHOLD, LEDGERS_TO_LIVE);
-        
+        e.events().publish(
+            (symbol_short!("init"), admin),
+            e.ledger().timestamp(),
+        );
+
         Ok(())
     }
 
@@ -137,6 +157,10 @@ pub fn unpause(e: Env) -> Result<(), Error> {
     ) -> Result<u32, Error> {
         s.require_auth();
 
+        if s == r {
+            return Err(Error::InvalidRecipient);
+        }
+
         // Check if contract is initialized
         if !e.storage().persistent().has(&DataKey::Admin) {
             return Err(Error::ContractNotInitialized);
@@ -176,12 +200,13 @@ pub fn unpause(e: Env) -> Result<(), Error> {
             return Err(Error::InvalidAssetCode);
         }
 
-        // Checks: call balance() on the (potentially untrusted) asset contract
-        // here — at function entry, before any storage reads or writes — so that
-        // a malicious token's re-entrant call into support() finds no partially-
-        // updated state to exploit.  This is the first and only external call
-        // before the Effects block.
+        // Make all token queries before storage updates so a re-entrant token
+        // cannot observe partially updated support state.
         let client = soroban_sdk::token::Client::new(&e, &asset);
+        let token_symbol = client.symbol();
+        if token_symbol.len() == 0 || token_symbol.len() > 12 || c != token_symbol {
+            return Err(Error::InvalidAssetCode);
+        }
         let supporter_balance = client.balance(&s);
         if supporter_balance < o {
             return Err(Error::InsufficientBalance);
@@ -404,16 +429,83 @@ mod test {
     use super::*;
     use soroban_sdk::{testutils::Address as _, Env, String};
 
+    fn register_contract(e: &Env) -> (Address, Address) {
+        let admin = Address::generate(e);
+        let contract_id = e.register(SupportPageContract, (admin.clone(),));
+        (contract_id, admin)
+    }
+
+    #[test]
+    #[should_panic(expected = "Error(Contract, #7)")]
+    fn rejects_self_support() {
+        let e = Env::default();
+        e.mock_all_auths();
+        let (contract_id, admin) = register_contract(&e);
+        let client = SupportPageContractClient::new(&e, &contract_id);
+        let asset = e
+            .register_stellar_asset_contract_v2(admin.clone())
+            .address();
+        let supporter = Address::generate(&e);
+        let token_admin = soroban_sdk::token::StellarAssetClient::new(&e, &asset);
+        token_admin.mint(&supporter, &1_000_i128);
+        client.initialize(&admin);
+
+        client.support(
+            &supporter,
+            &supporter,
+            &asset,
+            &1_000_i128,
+            &soroban_sdk::token::Client::new(&e, &asset).symbol(),
+            &String::from_str(&e, "Self support"),
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "Error(Contract, #204)")]
+    fn rejects_initializer_other_than_deployment_admin() {
+        let e = Env::default();
+        e.mock_all_auths();
+        let (contract_id, _) = register_contract(&e);
+        let client = SupportPageContractClient::new(&e, &contract_id);
+
+        client.initialize(&Address::generate(&e));
+    }
+
+    #[test]
+    #[should_panic(expected = "Error(Contract, #6)")]
+    fn rejects_asset_code_that_differs_from_token_symbol() {
+        let e = Env::default();
+        e.mock_all_auths();
+        let (contract_id, admin) = register_contract(&e);
+        let client = SupportPageContractClient::new(&e, &contract_id);
+        let asset = e
+            .register_stellar_asset_contract_v2(admin.clone())
+            .address();
+        let supporter = Address::generate(&e);
+        let recipient = Address::generate(&e);
+        let token_admin = soroban_sdk::token::StellarAssetClient::new(&e, &asset);
+        token_admin.mint(&supporter, &1_000_i128);
+        client.initialize(&admin);
+
+        client.support(
+            &supporter,
+            &recipient,
+            &asset,
+            &1_000_i128,
+            &String::from_str(&e, "NOTTHETOKEN"),
+            &String::from_str(&e, "Mismatched token label"),
+        );
+    }
+
     #[test]
     fn tracks_total_amount_per_recipient() {
         let e = Env::default();
         e.mock_all_auths();
-        let contract_id = e.register(SupportPageContract, ());
+        let (contract_id, admin) = register_contract(&e);
         let client = SupportPageContractClient::new(&e, &contract_id);
 
         let supporter = Address::generate(&e);
         let recipient = Address::generate(&e);
-        let admin = Address::generate(&e);
         let asset = e
             .register_stellar_asset_contract_v2(admin.clone())
             .address();
@@ -427,7 +519,7 @@ mod test {
             &recipient,
             &asset,
             &5_000_000_i128,
-            &String::from_str(&e, "XLM"),
+            &soroban_sdk::token::Client::new(&e, &asset).symbol(),
             &String::from_str(&e, "First support"),
         );
         let _ = client.support(
@@ -435,7 +527,7 @@ mod test {
             &recipient,
             &asset,
             &3_000_000_i128,
-            &String::from_str(&e, "XLM"),
+            &soroban_sdk::token::Client::new(&e, &asset).symbol(),
             &String::from_str(&e, "Second support"),
         );
 
@@ -453,13 +545,12 @@ mod test {
     fn keeps_totals_independent_per_recipient_and_asset() {
         let e = Env::default();
         e.mock_all_auths();
-        let contract_id = e.register(SupportPageContract, ());
+        let (contract_id, admin) = register_contract(&e);
         let client = SupportPageContractClient::new(&e, &contract_id);
 
         let supporter = Address::generate(&e);
         let recipient_one = Address::generate(&e);
         let recipient_two = Address::generate(&e);
-        let admin = Address::generate(&e);
         let asset_one = e
             .register_stellar_asset_contract_v2(admin.clone())
             .address();
@@ -479,7 +570,7 @@ mod test {
             &recipient_one,
             &asset_one,
             &4_000_000_i128,
-            &String::from_str(&e, "XLM"),
+            &soroban_sdk::token::Client::new(&e, &asset_one).symbol(),
             &String::from_str(&e, "Support one"),
         );
         let _ = client.support(
@@ -487,7 +578,7 @@ mod test {
             &recipient_two,
             &asset_two,
             &7_000_000_i128,
-            &String::from_str(&e, "USDC"),
+            &soroban_sdk::token::Client::new(&e, &asset_two).symbol(),
             &String::from_str(&e, "Support two"),
         );
 
@@ -505,12 +596,11 @@ mod test {
     fn successful_withdraw() {
         let e = Env::default();
         e.mock_all_auths();
-        let contract_id = e.register(SupportPageContract, ());
+        let (contract_id, admin) = register_contract(&e);
         let client = SupportPageContractClient::new(&e, &contract_id);
 
         let supporter = Address::generate(&e);
         let recipient = Address::generate(&e);
-        let admin = Address::generate(&e);
         let asset = e
             .register_stellar_asset_contract_v2(admin.clone())
             .address();
@@ -526,7 +616,7 @@ mod test {
             &recipient,
             &asset,
             &10_000_i128,
-            &String::from_str(&e, "XLM"),
+            &soroban_sdk::token::Client::new(&e, &asset).symbol(),
             &String::from_str(&e, "Support"),
         );
 
@@ -549,13 +639,12 @@ mod test {
     fn unauthorized_withdraw() {
         let e = Env::default();
         e.mock_all_auths();
-        let contract_id = e.register(SupportPageContract, ());
+        let (contract_id, admin) = register_contract(&e);
         let client = SupportPageContractClient::new(&e, &contract_id);
 
         let supporter = Address::generate(&e);
         let recipient = Address::generate(&e);
         let attacker = Address::generate(&e);
-        let admin = Address::generate(&e);
         let asset = e
             .register_stellar_asset_contract_v2(admin.clone())
             .address();
@@ -569,7 +658,7 @@ mod test {
             &recipient,
             &asset,
             &10_000_i128,
-            &String::from_str(&e, "XLM"),
+            &soroban_sdk::token::Client::new(&e, &asset).symbol(),
             &String::from_str(&e, "Support"),
         );
 
@@ -581,14 +670,13 @@ mod test {
     fn supporter_count_tracks_independently_per_recipient() {
         let e = Env::default();
         e.mock_all_auths();
-        let contract_id = e.register(SupportPageContract, ());
+        let (contract_id, admin) = register_contract(&e);
         let client = SupportPageContractClient::new(&e, &contract_id);
 
         let supporter_one = Address::generate(&e);
         let supporter_two = Address::generate(&e);
         let recipient_one = Address::generate(&e);
         let recipient_two = Address::generate(&e);
-        let admin = Address::generate(&e);
         let asset = e
             .register_stellar_asset_contract_v2(admin.clone())
             .address();
@@ -603,7 +691,7 @@ mod test {
             &recipient_one,
             &asset,
             &1_000_i128,
-            &String::from_str(&e, "XLM"),
+            &soroban_sdk::token::Client::new(&e, &asset).symbol(),
             &String::from_str(&e, "For recipient one"),
         );
         client.support(
@@ -611,7 +699,7 @@ mod test {
             &recipient_two,
             &asset,
             &2_000_i128,
-            &String::from_str(&e, "XLM"),
+            &soroban_sdk::token::Client::new(&e, &asset).symbol(),
             &String::from_str(&e, "For recipient two"),
         );
 
@@ -623,7 +711,7 @@ mod test {
     fn supporter_count_returns_zero_for_unknown_recipient() {
         let e = Env::default();
         e.mock_all_auths();
-        let contract_id = e.register(SupportPageContract, ());
+        let (contract_id, admin) = register_contract(&e);
         let client = SupportPageContractClient::new(&e, &contract_id);
 
         let never_supported = Address::generate(&e);
@@ -636,10 +724,9 @@ mod test {
     fn support_fails_when_contract_is_paused() {
         let e = Env::default();
         e.mock_all_auths();
-        let contract_id = e.register(SupportPageContract, ());
+        let (contract_id, admin) = register_contract(&e);
         let client = SupportPageContractClient::new(&e, &contract_id);
 
-        let admin = Address::generate(&e);
         let supporter = Address::generate(&e);
         let recipient = Address::generate(&e);
         let asset = e
@@ -656,7 +743,7 @@ mod test {
             &recipient,
             &asset,
             &1_000_i128,
-            &String::from_str(&e, "XLM"),
+            &soroban_sdk::token::Client::new(&e, &asset).symbol(),
             &String::from_str(&e, "Should be blocked"),
         );
     }
@@ -665,10 +752,9 @@ mod test {
     fn support_succeeds_after_unpause() {
         let e = Env::default();
         e.mock_all_auths();
-        let contract_id = e.register(SupportPageContract, ());
+        let (contract_id, admin) = register_contract(&e);
         let client = SupportPageContractClient::new(&e, &contract_id);
 
-        let admin = Address::generate(&e);
         let supporter = Address::generate(&e);
         let recipient = Address::generate(&e);
         let asset = e
@@ -686,7 +772,7 @@ mod test {
             &recipient,
             &asset,
             &1_000_i128,
-            &String::from_str(&e, "XLM"),
+            &soroban_sdk::token::Client::new(&e, &asset).symbol(),
             &String::from_str(&e, "After unpause"),
         );
         assert_eq!(count, 1);
@@ -697,12 +783,11 @@ mod test {
     fn over_withdraw() {
         let e = Env::default();
         e.mock_all_auths();
-        let contract_id = e.register(SupportPageContract, ());
+        let (contract_id, admin) = register_contract(&e);
         let client = SupportPageContractClient::new(&e, &contract_id);
 
         let supporter = Address::generate(&e);
         let recipient = Address::generate(&e);
-        let admin = Address::generate(&e);
         let asset = e
             .register_stellar_asset_contract_v2(admin.clone())
             .address();
@@ -716,7 +801,7 @@ mod test {
             &recipient,
             &asset,
             &10_000_i128,
-            &String::from_str(&e, "XLM"),
+            &soroban_sdk::token::Client::new(&e, &asset).symbol(),
             &String::from_str(&e, "Support"),
         );
 
@@ -736,12 +821,11 @@ mod test {
     fn support_with_zero_amount() {
         let e = Env::default();
         e.mock_all_auths();
-        let contract_id = e.register(SupportPageContract, ());
+        let (contract_id, admin) = register_contract(&e);
         let client = SupportPageContractClient::new(&e, &contract_id);
 
         let supporter = Address::generate(&e);
         let recipient = Address::generate(&e);
-        let admin = Address::generate(&e);
         let asset = e
             .register_stellar_asset_contract_v2(admin.clone())
             .address();
@@ -753,7 +837,7 @@ mod test {
             &recipient,
             &asset,
             &0_i128,
-            &String::from_str(&e, "XLM"),
+            &soroban_sdk::token::Client::new(&e, &asset).symbol(),
             &String::from_str(&e, "Zero amount support"),
         );
     }
@@ -763,12 +847,11 @@ mod test {
     fn support_with_negative_amount() {
         let e = Env::default();
         e.mock_all_auths();
-        let contract_id = e.register(SupportPageContract, ());
+        let (contract_id, admin) = register_contract(&e);
         let client = SupportPageContractClient::new(&e, &contract_id);
 
         let supporter = Address::generate(&e);
         let recipient = Address::generate(&e);
-        let admin = Address::generate(&e);
         let asset = e
             .register_stellar_asset_contract_v2(admin.clone())
             .address();
@@ -780,7 +863,7 @@ mod test {
             &recipient,
             &asset,
             &-1000_i128,
-            &String::from_str(&e, "XLM"),
+            &soroban_sdk::token::Client::new(&e, &asset).symbol(),
             &String::from_str(&e, "Negative amount support"),
         );
     }
@@ -790,12 +873,11 @@ mod test {
     fn support_with_long_message() {
         let e = Env::default();
         e.mock_all_auths();
-        let contract_id = e.register(SupportPageContract, ());
+        let (contract_id, admin) = register_contract(&e);
         let client = SupportPageContractClient::new(&e, &contract_id);
 
         let supporter = Address::generate(&e);
         let recipient = Address::generate(&e);
-        let admin = Address::generate(&e);
         let asset = e
             .register_stellar_asset_contract_v2(admin.clone())
             .address();
@@ -812,7 +894,7 @@ mod test {
             &recipient,
             &asset,
             &1000_i128,
-            &String::from_str(&e, "XLM"),
+            &soroban_sdk::token::Client::new(&e, &asset).symbol(),
             &String::from_str(&e, &long_message),
         );
     }
@@ -822,12 +904,11 @@ mod test {
     fn support_with_empty_asset_code() {
         let e = Env::default();
         e.mock_all_auths();
-        let contract_id = e.register(SupportPageContract, ());
+        let (contract_id, admin) = register_contract(&e);
         let client = SupportPageContractClient::new(&e, &contract_id);
 
         let supporter = Address::generate(&e);
         let recipient = Address::generate(&e);
-        let admin = Address::generate(&e);
         let asset = e
             .register_stellar_asset_contract_v2(admin.clone())
             .address();
@@ -851,12 +932,11 @@ mod test {
     fn support_without_initialization() {
         let e = Env::default();
         e.mock_all_auths();
-        let contract_id = e.register(SupportPageContract, ());
+        let (contract_id, admin) = register_contract(&e);
         let client = SupportPageContractClient::new(&e, &contract_id);
 
         let supporter = Address::generate(&e);
         let recipient = Address::generate(&e);
-        let admin = Address::generate(&e);
         let asset = e
             .register_stellar_asset_contract_v2(admin.clone())
             .address();
@@ -869,7 +949,7 @@ mod test {
             &recipient,
             &asset,
             &1000_i128,
-            &String::from_str(&e, "XLM"),
+            &soroban_sdk::token::Client::new(&e, &asset).symbol(),
             &String::from_str(&e, "Support without init"),
         );
     }
@@ -879,10 +959,9 @@ mod test {
     fn double_initialization() {
         let e = Env::default();
         e.mock_all_auths();
-        let contract_id = e.register(SupportPageContract, ());
+        let (contract_id, admin) = register_contract(&e);
         let client = SupportPageContractClient::new(&e, &contract_id);
 
-        let admin = Address::generate(&e);
 
         client.initialize(&admin);
         // Try to initialize again
@@ -894,11 +973,10 @@ mod test {
     fn withdraw_with_no_balance() {
         let e = Env::default();
         e.mock_all_auths();
-        let contract_id = e.register(SupportPageContract, ());
+        let (contract_id, admin) = register_contract(&e);
         let client = SupportPageContractClient::new(&e, &contract_id);
 
         let recipient = Address::generate(&e);
-        let admin = Address::generate(&e);
         let asset = e
             .register_stellar_asset_contract_v2(admin.clone())
             .address();
@@ -922,12 +1000,11 @@ mod test {
     fn withdraw_again_after_full_withdrawal_is_zero_balance_not_not_found() {
         let e = Env::default();
         e.mock_all_auths();
-        let contract_id = e.register(SupportPageContract, ());
+        let (contract_id, admin) = register_contract(&e);
         let client = SupportPageContractClient::new(&e, &contract_id);
 
         let supporter = Address::generate(&e);
         let recipient = Address::generate(&e);
-        let admin = Address::generate(&e);
         let asset = e
             .register_stellar_asset_contract_v2(admin.clone())
             .address();
@@ -940,7 +1017,7 @@ mod test {
             &recipient,
             &asset,
             &10_000_i128,
-            &String::from_str(&e, "XLM"),
+            &soroban_sdk::token::Client::new(&e, &asset).symbol(),
             &String::from_str(&e, "Support"),
         );
 
@@ -963,12 +1040,11 @@ mod test {
     fn withdraw_fails_when_contract_token_balance_is_below_recorded_total() {
         let e = Env::default();
         e.mock_all_auths();
-        let contract_id = e.register(SupportPageContract, ());
+        let (contract_id, admin) = register_contract(&e);
         let client = SupportPageContractClient::new(&e, &contract_id);
 
         let supporter = Address::generate(&e);
         let recipient = Address::generate(&e);
-        let admin = Address::generate(&e);
         let asset = e
             .register_stellar_asset_contract_v2(admin.clone())
             .address();
@@ -981,7 +1057,7 @@ mod test {
             &recipient,
             &asset,
             &1_000_i128,
-            &String::from_str(&e, "XLM"),
+            &soroban_sdk::token::Client::new(&e, &asset).symbol(),
             &String::from_str(&e, "Support"),
         );
 
@@ -1003,12 +1079,11 @@ mod test {
     fn support_with_empty_message() {
         let e = Env::default();
         e.mock_all_auths();
-        let contract_id = e.register(SupportPageContract, ());
+        let (contract_id, admin) = register_contract(&e);
         let client = SupportPageContractClient::new(&e, &contract_id);
 
         let supporter = Address::generate(&e);
         let recipient = Address::generate(&e);
-        let admin = Address::generate(&e);
         let asset = e
             .register_stellar_asset_contract_v2(admin.clone())
             .address();
@@ -1022,7 +1097,7 @@ mod test {
             &recipient,
             &asset,
             &1000_i128,
-            &String::from_str(&e, "XLM"),
+            &soroban_sdk::token::Client::new(&e, &asset).symbol(),
             &String::from_str(&e, ""),
         );
     }
@@ -1032,12 +1107,11 @@ mod test {
     fn support_with_insufficient_balance() {
         let e = Env::default();
         e.mock_all_auths();
-        let contract_id = e.register(SupportPageContract, ());
+        let (contract_id, admin) = register_contract(&e);
         let client = SupportPageContractClient::new(&e, &contract_id);
 
         let supporter = Address::generate(&e);
         let recipient = Address::generate(&e);
-        let admin = Address::generate(&e);
         let asset = e
             .register_stellar_asset_contract_v2(admin.clone())
             .address();
@@ -1051,7 +1125,7 @@ mod test {
             &recipient,
             &asset,
             &10_000_i128,
-            &String::from_str(&e, "XLM"),
+            &soroban_sdk::token::Client::new(&e, &asset).symbol(),
             &String::from_str(&e, "More than balance"),
         );
     }
@@ -1061,12 +1135,11 @@ mod test {
     fn withdraw_zero_amount() {
         let e = Env::default();
         e.mock_all_auths();
-        let contract_id = e.register(SupportPageContract, ());
+        let (contract_id, admin) = register_contract(&e);
         let client = SupportPageContractClient::new(&e, &contract_id);
 
         let supporter = Address::generate(&e);
         let recipient = Address::generate(&e);
-        let admin = Address::generate(&e);
         let asset = e
             .register_stellar_asset_contract_v2(admin.clone())
             .address();
@@ -1080,7 +1153,7 @@ mod test {
             &recipient,
             &asset,
             &5_000_i128,
-            &String::from_str(&e, "XLM"),
+            &soroban_sdk::token::Client::new(&e, &asset).symbol(),
             &String::from_str(&e, "Setup support"),
         );
 
@@ -1092,12 +1165,11 @@ mod test {
     fn withdraw_negative_amount() {
         let e = Env::default();
         e.mock_all_auths();
-        let contract_id = e.register(SupportPageContract, ());
+        let (contract_id, admin) = register_contract(&e);
         let client = SupportPageContractClient::new(&e, &contract_id);
 
         let supporter = Address::generate(&e);
         let recipient = Address::generate(&e);
-        let admin = Address::generate(&e);
         let asset = e
             .register_stellar_asset_contract_v2(admin.clone())
             .address();
@@ -1111,7 +1183,7 @@ mod test {
             &recipient,
             &asset,
             &5_000_i128,
-            &String::from_str(&e, "XLM"),
+            &soroban_sdk::token::Client::new(&e, &asset).symbol(),
             &String::from_str(&e, "Setup support"),
         );
 
@@ -1122,10 +1194,9 @@ mod test {
     #[should_panic]
     fn non_admin_cannot_unpause() {
         let e = Env::default();
-        let contract_id = e.register(SupportPageContract, ());
+        let (contract_id, admin) = register_contract(&e);
         let client = SupportPageContractClient::new(&e, &contract_id);
 
-        let admin = Address::generate(&e);
 
         client.initialize(&admin);
         client.pause();
@@ -1138,7 +1209,7 @@ mod test {
     fn pause_without_initialization() {
         let e = Env::default();
         e.mock_all_auths();
-        let contract_id = e.register(SupportPageContract, ());
+        let (contract_id, admin) = register_contract(&e);
         let client = SupportPageContractClient::new(&e, &contract_id);
 
         client.pause();
@@ -1149,7 +1220,7 @@ mod test {
     fn unpause_without_initialization() {
         let e = Env::default();
         e.mock_all_auths();
-        let contract_id = e.register(SupportPageContract, ());
+        let (contract_id, admin) = register_contract(&e);
         let client = SupportPageContractClient::new(&e, &contract_id);
 
         client.unpause();
@@ -1160,7 +1231,7 @@ mod test {
     fn withdraw_without_initialization() {
         let e = Env::default();
         e.mock_all_auths();
-        let contract_id = e.register(SupportPageContract, ());
+        let (contract_id, admin) = register_contract(&e);
         let client = SupportPageContractClient::new(&e, &contract_id);
 
         let recipient = Address::generate(&e);
@@ -1174,12 +1245,11 @@ mod test {
     fn support_with_too_long_asset_code() {
         let e = Env::default();
         e.mock_all_auths();
-        let contract_id = e.register(SupportPageContract, ());
+        let (contract_id, admin) = register_contract(&e);
         let client = SupportPageContractClient::new(&e, &contract_id);
 
         let supporter = Address::generate(&e);
         let recipient = Address::generate(&e);
-        let admin = Address::generate(&e);
         let asset = e
             .register_stellar_asset_contract_v2(admin.clone())
             .address();
@@ -1203,10 +1273,9 @@ mod test {
     fn withdraw_fails_when_contract_is_paused() {
         let e = Env::default();
         e.mock_all_auths();
-        let contract_id = e.register(SupportPageContract, ());
+        let (contract_id, admin) = register_contract(&e);
         let client = SupportPageContractClient::new(&e, &contract_id);
 
-        let admin = Address::generate(&e);
         let supporter = Address::generate(&e);
         let recipient = Address::generate(&e);
         let asset = e
@@ -1223,7 +1292,7 @@ mod test {
             &recipient,
             &asset,
             &5_000_i128,
-            &String::from_str(&e, "XLM"),
+            &soroban_sdk::token::Client::new(&e, &asset).symbol(),
             &String::from_str(&e, "Pre-withdraw support"),
         );
 
@@ -1240,10 +1309,9 @@ mod test {
 
         let e = Env::default();
         e.mock_all_auths();
-        let contract_id = e.register(SupportPageContract, ());
+        let (contract_id, admin) = register_contract(&e);
         let client = SupportPageContractClient::new(&e, &contract_id);
 
-        let admin = Address::generate(&e);
         let supporter = Address::generate(&e);
         let recipient = Address::generate(&e);
         let asset = e
@@ -1258,14 +1326,26 @@ mod test {
             &recipient,
             &asset,
             &500_i128,
-            &String::from_str(&e, "USDC"),
+            &soroban_sdk::token::Client::new(&e, &asset).symbol(),
             &String::from_str(&e, "Event check"),
         );
 
         let all = e.events().all();
+        let init_event = all
+            .iter()
+            .find(|(addr, topics, _)| {
+                *addr == contract_id
+                    && topics.len() == 2
+                    && Address::try_from_val(&e, &topics.get(1).unwrap()).ok()
+                        == Some(admin.clone())
+            })
+            .expect("initialization event not found");
+        assert!(u64::try_from_val(&e, &init_event.2).is_ok());
         let support_ev = all
             .iter()
-            .find(|(addr, _, _)| *addr == contract_id)
+            .find(|(addr, _, data)| {
+                *addr == contract_id && SupportEvent::try_from_val(&e, data).is_ok()
+            })
             .expect("support event not found");
         let ev = SupportEvent::try_from_val(&e, &support_ev.2).unwrap();
         assert_eq!(ev.asset, asset);
@@ -1276,10 +1356,9 @@ mod test {
     fn two_step_admin_rotation_transfers_authority() {
         let e = Env::default();
         e.mock_all_auths();
-        let contract_id = e.register(SupportPageContract, ());
+        let (contract_id, admin) = register_contract(&e);
         let client = SupportPageContractClient::new(&e, &contract_id);
 
-        let admin = Address::generate(&e);
         let next_admin = Address::generate(&e);
 
         client.initialize(&admin);
