@@ -700,6 +700,15 @@ All errors return JSON with an \`error\` field and optional \`code\`:
     pinoHttp({
       logger: customLogger ?? logger,
       genReqId: (req) => req.requestId ?? randomBytes(16).toString("hex"),
+      redact: {
+        paths: [
+          "req.headers.authorization",
+          "req.headers.cookie",
+          "req.headers['set-cookie']",
+          "res.headers['set-cookie']",
+        ],
+        remove: true,
+      },
     }),
   );
   // Attach Sentry request/tracing breadcrumbs when DSN is configured
@@ -1710,7 +1719,12 @@ All errors return JSON with an \`error\` field and optional \`code\`:
         assetCode: g.assetCode,
         assetIssuer: g.assetIssuer,
         total: g._sum.amount ? g._sum.amount.toFixed(7) : "0.0000000",
-      })).sort((a, b) => a.assetCode.localeCompare(b.assetCode));
+        totalDecimal: g._sum.amount ?? new Decimal(0),
+      })).sort((a, b) => {
+        const codeCompare = a.assetCode.localeCompare(b.assetCode);
+        if (codeCompare !== 0) return codeCompare;
+        return a.totalDecimal.cmp(b.totalDecimal);
+      }).map(({ totalDecimal, ...rest }) => rest);
 
       res.json({
         totalTransactions,
@@ -3135,9 +3149,8 @@ All errors return JSON with an \`error\` field and optional \`code\`:
           }
 
           const secret = randomBytes(32).toString("hex");
-          const secretHashValue = createHash("sha256").update(secret).digest("hex");
           const webhook = await tx.webhook.create({
-            data: { url: parsed.data.url, secretHash: secretHashValue, signingKey: secret, profileId: profile.id },
+            data: { url: parsed.data.url, signingKey: secret, profileId: profile.id },
           });
           return { webhook, secret };
         },
@@ -3205,7 +3218,7 @@ All errors return JSON with an \`error\` field and optional \`code\`:
       return sendError(res, 400, parsed.error.errors[0]?.message ?? "Invalid request body");
     }
 
-    const updateData: { active?: boolean; signingKey?: string; secretHash?: string } = {};
+    const updateData: { active?: boolean; signingKey?: string } = {};
     if (parsed.data.active !== undefined) {
       updateData.active = parsed.data.active;
     }
@@ -3214,7 +3227,6 @@ All errors return JSON with an \`error\` field and optional \`code\`:
     if (parsed.data.rotateSecret === true) {
       newSecret = randomBytes(32).toString("hex");
       updateData.signingKey = newSecret;
-      updateData.secretHash = createHash("sha256").update(newSecret).digest("hex");
     }
 
     try {
