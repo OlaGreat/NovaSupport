@@ -10,29 +10,34 @@ This repository does not currently include a checked-in deployed contract ID.
 
 ## Functions
 
+### Constructor `__constructor(env, expected_admin)`
+
+Stores the expected administrator in instance storage at deployment time. The deployment transaction must provide the intended administrator as `expected_admin`; this value cannot be changed after deployment.
+
 ### `initialize(env, admin) -> Result<(), Error>`
 
-Initializes the contract, setting the admin and pausing state. Can only be called once.
+Initializes the contract, setting the admin and paused state. Can only be called once, and `admin` must match the administrator committed by the constructor and authorize the call.
 
 Parameters:
 
 - `env: Env` - Soroban execution environment.
-- `admin: Address` - Address that becomes the contract administrator. Must authorize the call via `require_auth()`.
+- `admin: Address` - Deployment-time administrator. Must authorize the call via `require_auth()`.
+
+Behavior:
+
+- Rejects calls if the contract has already been initialized (`AlreadyInitialized`).
+- Rejects an address that differs from the constructor's `expected_admin` (`UnauthorizedInitializer`).
+- Stores the `Admin` address in persistent storage and sets `Paused` to `false`.
+- Publishes the `"init"` event with the admin address and ledger timestamp.
 
 Returns:
 
 - `Result<(), Error>` - `Ok(())` on success.
 
-Behavior:
-
-- Rejects calls if the contract has already been initialized (`AlreadyInitialized`).
-- Stores the `Admin` address in persistent storage.
-- Sets the `Paused` flag to `false`.
-- Extends TTL for both storage entries.
-
 Errors:
 
 - `AlreadyInitialized` (202) - Contract has already been initialized.
+- `UnauthorizedInitializer` (204) - `admin` differs from the constructor's expected administrator.
 - Soroban auth failure - If `admin` does not authorize the call.
 
 ### `pause(env) -> Result<(), Error>`
@@ -118,7 +123,7 @@ Parameters:
 - `recipient: Address` - Address receiving support.
 - `asset: Address` - Soroban token contract address to transfer.
 - `amount: i128` - Amount to transfer. Must be positive.
-- `asset_code: String` - Asset code label such as `"XLM"` or `"USDC"` (1-12 characters).
+- `asset_code: String` - Must match the token contract's symbol (1-12 characters).
 - `message: String` - Support message (1-280 characters).
 
 Returns:
@@ -145,7 +150,8 @@ Errors:
 - `NegativeAmount` (3) - `amount` is negative.
 - `EmptyMessage` (4) - `message` is empty.
 - `MessageTooLong` (5) - `message` exceeds 280 characters.
-- `InvalidAssetCode` (6) - `asset_code` is empty or exceeds 12 characters.
+- `InvalidAssetCode` (6) - `asset_code` is empty, exceeds 12 characters, or differs from the token's symbol.
+- `InvalidRecipient` (7) - Recipient is invalid, including self-support.
 - `InsufficientBalance` (300) - Supporter does not have enough tokens.
 - `Overflow` (500) - Arithmetic overflow in balance calculation.
 - `ContractNotInitialized` (201) - Contract has not been initialized.
@@ -250,6 +256,15 @@ Returns:
 
 ## Events
 
+### Topic: `"init"`
+
+Emitted after successful initialization.
+
+Event fields (tuple):
+
+- `admin: Address` - Initial contract administrator.
+- `timestamp: u64` - Ledger timestamp at initialization.
+
 ### Topic: `"support"`
 
 Emitted on every successful `support()` call.
@@ -260,6 +275,7 @@ Event payload type:
 SupportEvent {
     supporter: Address,
     recipient: Address,
+    asset: Address,
     amount: i128,
     asset_code: String,
     message: String,
@@ -271,6 +287,7 @@ Event fields:
 
 - `supporter: Address` - Authorized caller.
 - `recipient: Address` - Support recipient.
+- `asset: Address` - Token contract transferred to the support contract.
 - `amount: i128` - Raw amount passed to `support()`.
 - `asset_code: String` - Asset code label.
 - `message: String` - Support message.
@@ -311,7 +328,8 @@ Event fields (tuple):
 | `SupportCount`                     | `u32`     | Global count of successful `support()` calls stored in persistent storage.                                                                                                                                                                         |
 | `RecipientCount(Address)`          | `u32`     | Per-recipient count of support actions received.                                                                                                                                                                                                   |
 | `RecipientTotal(Address, Address)` | `i128`    | Per-recipient, per-asset total amount received (reduced by withdrawals). Keyed by recipient address and asset token contract (first address is recipient, second is asset), representing a per-asset total rather than an aggregate across assets. |
-| `Admin`                            | `Address` | Contract administrator address. Set during `initialize()`.                                                                                                                                                                                         |
+| `ExpectedAdmin`                    | `Address` | Immutable administrator address supplied to the deployment constructor.                                                                                                                                                                            |
+| `Admin`                            | `Address` | Contract administrator address. Set during `initialize()` after matching `ExpectedAdmin`.                                                                                                                                                            |
 | `PendingAdmin`                     | `Address` | Proposed administrator, removed when the proposal is accepted.                                                                                                                                                                                    |
 | `Paused`                           | `bool`    | Whether the contract is paused. Toggled by `pause()` / `unpause()`.                                                                                                                                                                                |
 
@@ -325,12 +343,14 @@ The contract defines a `#[contracterror]` enum with the following numeric varian
 | `NegativeAmount`               | 3     | `amount` is negative in `support()` or `withdraw()`.             |
 | `EmptyMessage`                 | 4     | `message` is empty in `support()`.                               |
 | `MessageTooLong`               | 5     | `message` exceeds 280 characters in `support()`.                 |
-| `InvalidAssetCode`             | 6     | `asset_code` is empty or exceeds 12 characters in `support()`.   |
+| `InvalidAssetCode`             | 6     | `asset_code` does not match the token symbol or is outside 1-12 characters. |
+| `InvalidRecipient`             | 7     | Recipient is invalid, including self-support attempts.            |
 | `NotRecipient`                 | 102   | `caller` is not the same as `recipient` in `withdraw()`.         |
 | `ContractPaused`               | 200   | Contract is paused; `support()` or `withdraw()` rejected.        |
 | `ContractNotInitialized`       | 201   | Contract has not been initialized.                               |
 | `AlreadyInitialized`           | 202   | `initialize()` called more than once.                            |
 | `NoPendingAdmin`               | 203   | `accept_admin()` called without a pending proposal.              |
+| `UnauthorizedInitializer`      | 204   | `initialize()` admin differs from deployment-time `ExpectedAdmin`. |
 | `InsufficientBalance`          | 300   | Supporter does not have enough tokens.                           |
 | `InsufficientContractBalance`  | 301   | Contract does not hold enough tokens for withdrawal.             |
 | `WithdrawAmountExceedsBalance` | 303   | Requested withdrawal exceeds recipient's recorded balance.       |
