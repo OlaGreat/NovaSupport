@@ -2,7 +2,7 @@ import cors from "cors";
 import cookieParser from "cookie-parser";
 import express, { Response } from "express";
 import { randomBytes, createHash } from "node:crypto";
-import { rateLimit } from "express-rate-limit";
+import { ipKeyGenerator, rateLimit } from "express-rate-limit";
 import { pinoHttp } from "pino-http";
 import type { Logger } from "pino";
 import { z } from "zod";
@@ -284,7 +284,7 @@ function createRateLimiters() {
     standardHeaders: true,
     legacyHeaders: false,
     skip: () => process.env.NODE_ENV === "test",
-    keyGenerator: (req) => req.ip ?? "unknown",
+    keyGenerator: (req) => ipKeyGenerator(req.ip ?? "unknown"),
     message: {
       error: "Too many profiles created from this IP address. You can create up to 3 profiles per hour. Please try again later.",
       code: "PROFILE_CREATION_RATE_LIMIT_EXCEEDED",
@@ -301,7 +301,8 @@ function createRateLimiters() {
       error: "Verification email already sent. Please wait 5 minutes before trying again.",
       code: "RATE_LIMIT_EXCEEDED",
     },
-    keyGenerator: (req: any) => `${req.ip}-${req.params.username}`,
+    keyGenerator: (req) =>
+      `${ipKeyGenerator(req.ip ?? "unknown")}-${req.params.username}`,
   });
 
   // 1 view count increment per IP per hour (issue #463)
@@ -311,7 +312,8 @@ function createRateLimiters() {
     standardHeaders: true,
     legacyHeaders: false,
     skip: () => process.env.NODE_ENV === "test",
-    keyGenerator: (req: any) => `${req.ip}-${req.params.username}`,
+    keyGenerator: (req) =>
+      `${ipKeyGenerator(req.ip ?? "unknown")}-${req.params.username}`,
     message: { error: "Too many requests, please try again later." },
   });
 
@@ -3607,7 +3609,7 @@ All errors return JSON with an \`error\` field and optional \`code\`:
           if (parsed.data.recurringSupportExecutionId) {
             await tx.recurringSupportExecution.update({
               where: { id: parsed.data.recurringSupportExecutionId },
-              data: { status: "success" },
+              data: { status: "SUCCESS" },
             });
           }
 
@@ -4759,7 +4761,8 @@ All errors return JSON with an \`error\` field and optional \`code\`:
     standardHeaders: true,
     legacyHeaders: false,
     skip: () => process.env.NODE_ENV === "test",
-    keyGenerator: (req) => `${req.ip}-${req.params.username}`,
+    keyGenerator: (req) =>
+      `${ipKeyGenerator(req.ip ?? "unknown")}-${req.params.username}`,
     message: {
       error: "You have already reported this profile. Please wait an hour before submitting another report.",
       code: "REPORT_RATE_LIMIT_EXCEEDED",
