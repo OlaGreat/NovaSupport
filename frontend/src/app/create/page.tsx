@@ -284,7 +284,15 @@ export default function CreatePage() {
     <AppShell>
       <section className="grid gap-8 lg:grid-cols-[1.15fr_0.85fr]">
         <div className="rounded-[2rem] border border-white/10 bg-white/[0.04] p-8 shadow-xl shadow-black/20">
-          <div className="flex gap-2 mb-8">
+          <div
+            className="flex gap-2 mb-8"
+            role="progressbar"
+            aria-label="Setup progress"
+            aria-valuemin={1}
+            aria-valuemax={3}
+            aria-valuenow={step}
+            aria-valuetext={`Step ${step} of 3`}
+          >
             {[1, 2, 3].map((s) => (
               <div
                 key={s}
@@ -706,7 +714,15 @@ export default function CreatePage() {
               <span className="text-[10px] text-mint font-bold">Step {step} / 3</span>
             </div>
             <div className="">
-              <div className="w-full h-1 bg-white/10 rounded-full overflow-hidden">
+              <div
+                className="w-full h-1 bg-white/10 rounded-full overflow-hidden"
+                role="progressbar"
+                aria-label="Draft progress"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round((step / 3) * 100)}
+                aria-valuetext={`Step ${step} of 3`}
+              >
                 <div 
                   className="h-full bg-mint transition-all duration-500" 
                   style={{ width: `${(step / 3) * 100}%` }}

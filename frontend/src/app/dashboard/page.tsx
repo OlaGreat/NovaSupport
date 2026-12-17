@@ -152,24 +152,38 @@ export default function DashboardPage() {
           apiFetch(`${API_BASE_URL}/profiles/${resolvedUsername}`),
         ]);
 
+        const loadErrors: string[] = [];
+
         if (statsRes.ok) {
           const statsData = await statsRes.json();
           setStats(statsData);
+        } else {
+          loadErrors.push(await readErrorMessage(statsRes, "Failed to load stats"));
         }
 
         if (milestonesRes.ok) {
           const milestonesData = await milestonesRes.json();
           setMilestones(milestonesData.milestones || []);
+        } else {
+          loadErrors.push(await readErrorMessage(milestonesRes, "Failed to load milestones"));
         }
 
         if (webhooksRes.ok) {
           const webhooksData = await webhooksRes.json();
           setWebhooks(webhooksData.webhooks || []);
+        } else {
+          loadErrors.push(await readErrorMessage(webhooksRes, "Failed to load webhooks"));
         }
 
         if (profileRes.ok) {
           const profileData = await profileRes.json();
           setAcceptedAssets(profileData.acceptedAssets || []);
+        } else {
+          loadErrors.push(await readErrorMessage(profileRes, "Failed to load profile"));
+        }
+
+        if (loadErrors.length > 0) {
+          setToast({ message: loadErrors.join("; "), type: "error" });
         }
       } catch (err: any) {
         setError(err?.message || "Failed to load dashboard");
@@ -557,8 +571,6 @@ export default function DashboardPage() {
         ? acceptedAssets
         : [
             { code: "XLM", issuer: null },
-            { code: "USDC", issuer: null },
-            { code: "AQUA", issuer: null },
           ];
     const exists = base.some(
       (a) => a.code === formData.assetCode && (a.issuer ?? "") === (formData.assetIssuer ?? ""),
@@ -829,7 +841,15 @@ export default function DashboardPage() {
                     )}
 
                     <div className="space-y-2">
-                      <div className="w-full bg-white/5 h-2 rounded-full overflow-hidden">
+                      <div
+                        className="w-full bg-white/5 h-2 rounded-full overflow-hidden"
+                        role="progressbar"
+                        aria-label={`Funding progress for ${milestone.title}`}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={Math.round(progress)}
+                        aria-valuetext={`${Math.round(progress)}% funded`}
+                      >
                         <div
                           className="bg-mint h-full transition-all"
                           style={{ width: `${progress}%` }}

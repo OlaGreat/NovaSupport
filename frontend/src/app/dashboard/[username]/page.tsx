@@ -66,7 +66,7 @@ type ChartPoint = {
 
 type ChartRange = "7D" | "30D" | "90D";
 
-const COLORS = ["#00FFC2", "#00E0FF", "#FFB800", "#FF4D4D", "#9D4EDD"];
+const COLORS = ["#00FFC2", "#00E0FF", "#FFB800", "#FF4D4D", "#9D4EDD", "#4CC9F0", "#F72585", "#7209B7", "#3A0CA3", "#4361EE", "#06D6A0", "#FFD166", "#EF476F", "#118AB2", "#8338EC"];
 const PERIOD_DAYS: Record<ChartRange, number> = {
   "7D": 7,
   "30D": 30,
@@ -895,6 +895,11 @@ export default function DashboardPage() {
                           `${value} ${name}`,
                           "Amount",
                         ]}
+                      />
+                      <Legend
+                        formatter={(value) => (
+                          <span style={{ color: "rgba(255,255,255,0.7)" }}>{value}</span>
+                        )}
                       />
                     </PieChart>
                   </ResponsiveContainer>
