@@ -83,6 +83,30 @@ Errors:
 - `ContractNotInitialized` (201) - Contract has not been initialized.
 - Soroban auth failure - If admin does not authorize the call.
 
+### `propose_admin(env, new_admin) -> Result<(), Error>`
+
+Starts an admin rotation. The current admin must authorize the call. The
+proposed `new_admin: Address` is stored as `PendingAdmin`, replacing any prior
+proposal, and its storage TTL is extended. The current admin remains in place
+until the proposal is accepted.
+
+Returns `Ok(())` on success or `ContractNotInitialized` (201) if no admin is
+stored. An authorization failure traps. Emits `adm_prop` with the current admin
+in the topics and `(new_admin, timestamp)` as data.
+
+### `accept_admin(env) -> Result<(), Error>`
+
+Completes the rotation. The pending admin must authorize the call. The contract
+stores that address as `Admin`, extends its TTL, and removes `PendingAdmin`.
+Returns `Ok(())` on success or `NoPendingAdmin` (203) if no proposal exists.
+An authorization failure traps. Emits `adm_acc` with the new admin in the
+topics and the ledger timestamp as data.
+
+### `pending_admin(env) -> Option<Address>`
+
+Returns the proposed admin address, or `None` if there is no pending proposal.
+This read-only call does not require authorization.
+
 ### `support(env, supporter, recipient, asset, amount, asset_code, message) -> Result<u32, Error>`
 
 Records a support action, transfers tokens from supporter to contract, updates per-recipient and per-asset accounting, and returns the updated global count.
@@ -288,6 +312,7 @@ Event fields (tuple):
 | `RecipientCount(Address)`          | `u32`     | Per-recipient count of support actions received.                                                                                                                                                                                                   |
 | `RecipientTotal(Address, Address)` | `i128`    | Per-recipient, per-asset total amount received (reduced by withdrawals). Keyed by recipient address and asset token contract (first address is recipient, second is asset), representing a per-asset total rather than an aggregate across assets. |
 | `Admin`                            | `Address` | Contract administrator address. Set during `initialize()`.                                                                                                                                                                                         |
+| `PendingAdmin`                     | `Address` | Proposed administrator, removed when the proposal is accepted.                                                                                                                                                                                    |
 | `Paused`                           | `bool`    | Whether the contract is paused. Toggled by `pause()` / `unpause()`.                                                                                                                                                                                |
 
 ## Error Codes
@@ -305,6 +330,7 @@ The contract defines a `#[contracterror]` enum with the following numeric varian
 | `ContractPaused`               | 200   | Contract is paused; `support()` or `withdraw()` rejected.        |
 | `ContractNotInitialized`       | 201   | Contract has not been initialized.                               |
 | `AlreadyInitialized`           | 202   | `initialize()` called more than once.                            |
+| `NoPendingAdmin`               | 203   | `accept_admin()` called without a pending proposal.              |
 | `InsufficientBalance`          | 300   | Supporter does not have enough tokens.                           |
 | `InsufficientContractBalance`  | 301   | Contract does not hold enough tokens for withdrawal.             |
 | `WithdrawAmountExceedsBalance` | 303   | Requested withdrawal exceeds recipient's recorded balance.       |
