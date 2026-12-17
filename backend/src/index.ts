@@ -38,7 +38,7 @@ const startupConfig = {
   databaseUrl: redact(process.env.DATABASE_URL),
   directUrl: redact(process.env.DIRECT_URL),
   jwtSecret:
-    !process.env.JWT_SECRET || process.env.JWT_SECRET === "your-secret-key-change-in-production"
+    !process.env.JWT_SECRET || process.env.JWT_SECRET === "your-secure-random-secret-here-replace-this"
       ? "default"
       : "configured",
   smtp:
