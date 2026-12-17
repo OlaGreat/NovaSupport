@@ -19,6 +19,7 @@ updates:
         patterns:
           - "@types/*"
           - "@testing-library/*"
+          - "@playwright/test"
           - "vite"
           - "vitest"
           - "typescript"
