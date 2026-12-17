@@ -72,7 +72,7 @@ jobs:
           retention-days: 14
 
       - name: Comment PR with Lighthouse results
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         if: github.event_name == 'pull_request' && always()
         continue-on-error: true
         env:
