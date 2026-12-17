@@ -221,12 +221,51 @@ export default function DashboardPage() {
           currRes.json(),
           prevRes.json(),
         ])) as [
-          { data?: Array<{ amount: string; count: number; uniqueContributors: number }> },
-          { data?: Array<{ amount: string; count: number; uniqueContributors: number }> },
+          {
+            data?: Array<{
+              amount: string;
+              count: number;
+              uniqueContributors: number;
+              assetCode?: string;
+              asset_code?: string;
+              asset?: string;
+            }>;
+          },
+          {
+            data?: Array<{
+              amount: string;
+              count: number;
+              uniqueContributors: number;
+              assetCode?: string;
+              asset_code?: string;
+              asset?: string;
+            }>;
+          },
         ];
 
+        type TimeseriesRow = {
+          amount: string;
+          count: number;
+          uniqueContributors: number;
+          assetCode?: string;
+          asset_code?: string;
+          asset?: string;
+        };
+
+        const assetCodeOf = (d: TimeseriesRow) =>
+          d.assetCode ?? d.asset_code ?? d.asset ?? "XLM";
+
+        const sumAmountByAsset = (arr: TimeseriesRow[]) => {
+          const byAsset = new Map<string, number>();
+          for (const d of arr) {
+            const code = assetCodeOf(d);
+            byAsset.set(code, (byAsset.get(code) ?? 0) + Number(d.amount));
+          }
+          return byAsset;
+        };
+
         const sum = (
-          arr: Array<{ amount: string; count: number; uniqueContributors: number }>,
+          arr: TimeseriesRow[],
           key: "amount" | "count" | "uniqueContributors",
         ) =>
           arr.reduce(
@@ -234,8 +273,20 @@ export default function DashboardPage() {
             0,
           );
 
-        const currAmount = sum(currJson.data ?? [], "amount");
-        const prevAmount = sum(prevJson.data ?? [], "amount");
+        // Restrict the amount trend to a single asset so different Stellar
+        // assets are never added together (#1661).
+        const currByAsset = sumAmountByAsset(currJson.data ?? []);
+        const prevByAsset = sumAmountByAsset(prevJson.data ?? []);
+        let trendAsset = "XLM";
+        let trendAssetTotal = -1;
+        for (const [code, total] of currByAsset) {
+          if (total > trendAssetTotal) {
+            trendAsset = code;
+            trendAssetTotal = total;
+          }
+        }
+        const currAmount = currByAsset.get(trendAsset) ?? 0;
+        const prevAmount = prevByAsset.get(trendAsset) ?? 0;
         const currCount = sum(currJson.data ?? [], "count");
         const prevCount = sum(prevJson.data ?? [], "count");
         const currSupporters = sum(currJson.data ?? [], "uniqueContributors");
@@ -257,7 +308,10 @@ export default function DashboardPage() {
         const txTrend = formatTrend(currCount, prevCount);
 
         setTrends({
-          totalEarned: earnedTrend.label,
+          totalEarned:
+            earnedTrend.label === "No change"
+              ? earnedTrend.label
+              : `${earnedTrend.label} ${trendAsset}`,
           totalEarnedPositive: earnedTrend.positive,
           totalSupporters: supportersTrend.label,
           totalSupportersPositive: supportersTrend.positive,
