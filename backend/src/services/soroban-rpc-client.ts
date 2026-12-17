@@ -214,6 +214,7 @@ export function createSorobanRpcClient(
       return {
         events,
         nextPagingToken: json.result.cursor ?? null,
+        latestLedger: json.result.latestLedger,
       };
     },
   };
