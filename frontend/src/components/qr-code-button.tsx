@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useId } from "react";
 import FocusTrap from "focus-trap-react";
 import { QRCodeSVG } from "qrcode.react";
 import { QrCode, X, Download, Copy, Check } from "lucide-react";
@@ -18,6 +18,8 @@ export function QRCodeButton({ username }: QRCodeButtonProps) {
   const popoverRef = useRef<HTMLDivElement>(null);
   const qrRef = useRef<HTMLDivElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
+  // #1644: lets the toggle reference the popover it discloses.
+  const popoverId = useId();
   const profileUrl = `${typeof window !== "undefined" ? window.location.origin : SITE_URL}/profile/${username}`;
 
   function markShared() {
@@ -117,6 +119,9 @@ export function QRCodeButton({ username }: QRCodeButtonProps) {
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         aria-label="Show QR code"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-controls={open ? popoverId : undefined}
         className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-medium text-sky/80 transition hover:bg-white/10 hover:text-white"
       >
         <QrCode size={14} />
@@ -138,6 +143,7 @@ export function QRCodeButton({ username }: QRCodeButtonProps) {
           >
             <div
               ref={popoverRef}
+              id={popoverId}
               role="dialog"
               aria-modal="true"
               aria-label="Profile QR code"

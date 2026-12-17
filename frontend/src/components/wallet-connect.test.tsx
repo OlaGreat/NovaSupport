@@ -4,6 +4,7 @@ import { WalletConnect } from '@/components/wallet-connect';
 
 // Mock @stellar/freighter-api so the Freighter adapter's dynamic import works
 vi.mock('@stellar/freighter-api', () => ({
+  isConnected: vi.fn().mockResolvedValue({ isConnected: false }),
   getAddress: vi.fn(),
   isAllowed: vi.fn(),
   setAllowed: vi.fn(),
@@ -21,7 +22,8 @@ vi.mock('@/lib/config', async (importOriginal) => ({
   SOROBAN_RPC_URL: 'https://soroban-testnet.stellar.org',
 }));
 
-import { getAddress, isAllowed, setAllowed } from '@stellar/freighter-api';
+import { getAddress, isAllowed, isConnected, setAllowed } from '@stellar/freighter-api';
+import { __resetWalletDetectionForTests } from '@/lib/wallet-adapters';
 
 const TEST_ADDRESS = 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 
@@ -31,6 +33,20 @@ describe('WalletConnect', () => {
     localStorage.clear();
     // Make Freighter "available" for tests that need it
     (window as any).freighter = true;
+    (isConnected as any).mockResolvedValue({ isConnected: false });
+    __resetWalletDetectionForTests();
+  });
+
+  // #1647: Freighter versions that don't inject window.freighter are still
+  // offered when freighter-api, the channel connect() uses, can reach them.
+  it('offers Freighter when only freighter-api can reach the extension', async () => {
+    (window as any).freighter = undefined;
+    (isConnected as any).mockResolvedValue({ isConnected: true });
+
+    render(<WalletConnect />);
+
+    expect(await screen.findByRole('button', { name: /freighter/i })).toBeInTheDocument();
+    expect(screen.queryByText(/No Stellar wallets detected/)).not.toBeInTheDocument();
   });
 
   it('renders wallet selector when disconnected', () => {

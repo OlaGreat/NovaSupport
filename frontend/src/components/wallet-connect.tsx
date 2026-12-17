@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import {
+  detectAvailableWallets,
   getAvailableWallets,
   getWalletAdapter,
   mapWalletError,
@@ -38,8 +39,14 @@ export function WalletConnect({ onConnect }: WalletConnectProps = {}) {
     // short delays (100 ms catches fast injectors, 1 000 ms catches slow ones).
     // Any signal that fires after a wallet appears will update the list without
     // requiring a manual refresh.
+    let cancelled = false;
     function refresh() {
       setAvailable(getAvailableWallets());
+      // #1647: Freighter may not inject `window.freighter`; confirm through
+      // the same freighter-api channel connect() uses.
+      void detectAvailableWallets().then((wallets) => {
+        if (!cancelled) setAvailable(wallets);
+      });
     }
 
     refresh(); // synchronous best-effort check on mount
@@ -50,6 +57,7 @@ export function WalletConnect({ onConnect }: WalletConnectProps = {}) {
     window.addEventListener("load", refresh);
 
     return () => {
+      cancelled = true;
       clearTimeout(t1);
       clearTimeout(t2);
       window.removeEventListener("load", refresh);

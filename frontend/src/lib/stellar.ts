@@ -15,6 +15,7 @@ import { contractClient } from "./contract-client";
 
 // Re-export wallet utilities so callers can import from a single stellar module.
 export {
+  detectAvailableWallets,
   getAvailableWallets,
   getWalletAdapter,
   WalletError,
