@@ -137,6 +137,16 @@ export class CircuitBreaker {
 
   private async onFailure() {
     this.failureCount++;
+    if (this.state === "OPEN") {
+      // Stale failure from a request that started before the trip: do not
+      // re-arm the reset timer, only record the count.
+      try {
+        await this.persist();
+      } catch (err) {
+        logger.error({ err }, "Failed to persist circuit breaker state");
+      }
+      return;
+    }
     if (this.state === "HALF_OPEN" || this.failureCount >= this.failureThreshold) {
       this.nextAttempt = Date.now() + this.resetTimeout;
       try {

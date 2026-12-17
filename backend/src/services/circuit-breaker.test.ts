@@ -275,3 +275,34 @@ test("CircuitBreaker restores persisted OPEN state and blocks calls before reset
   assert.equal(executed, false);
   assert.equal(cb.getState(), "OPEN");
 });
+
+test("CircuitBreaker does not extend nextAttempt on stale failures while already OPEN", async () => {
+  const cb = new CircuitBreaker(2, 30000);
+  const slow: Array<{ reject: (e: Error) => void }> = [];
+  const pending = [0, 1, 2].map(() =>
+    cb
+      .execute(
+        () =>
+          new Promise<never>((_, reject) => {
+            slow.push({ reject });
+          }),
+      )
+      .catch(() => undefined),
+  );
+
+  await new Promise((r) => setTimeout(r, 5));
+  // Two in-flight requests fail and trip the breaker.
+  slow[0].reject(new Error("down"));
+  slow[1].reject(new Error("down"));
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(cb.getState(), "OPEN");
+  const tripped = (cb as unknown as { nextAttempt: number }).nextAttempt;
+
+  await new Promise((r) => setTimeout(r, 20));
+  // A stale in-flight failure arrives after the trip.
+  slow[2].reject(new Error("down"));
+  await Promise.all(pending);
+
+  assert.equal(cb.getState(), "OPEN");
+  assert.equal((cb as unknown as { nextAttempt: number }).nextAttempt, tripped);
+});
