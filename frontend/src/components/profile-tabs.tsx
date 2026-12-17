@@ -152,6 +152,7 @@ export function ProfileTabs({ username }: { username: string }) {
   // ── Search state (#554) ────────────────────────────────────────────────────
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [resultsSearch, setResultsSearch] = useState("");
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // ── Date filter state (#461) ───────────────────────────────────────────────
@@ -197,6 +198,7 @@ export function ProfileTabs({ username }: { username: string }) {
         .then(data => {
           if (isStale()) return;
           setTransactions(data.transactions || []);
+          setResultsSearch(debouncedSearch);
         })
         .catch(err => {
           if (err instanceof DOMException && err.name === "AbortError") return;
@@ -255,6 +257,7 @@ export function ProfileTabs({ username }: { username: string }) {
   }, [transactions, preset, customFrom, customTo]);
 
   const clearFilters = () => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
     setSearch("");
     setDebouncedSearch("");
     setPreset("all");
@@ -263,6 +266,7 @@ export function ProfileTabs({ username }: { username: string }) {
   };
 
   const hasFilters = search || preset !== "all" || customFrom || customTo;
+  const searchPending = search !== resultsSearch;
 
   return (
     <div className="space-y-6">
@@ -329,6 +333,7 @@ export function ProfileTabs({ username }: { username: string }) {
                 {search && (
                   <button
                     onClick={() => {
+                      if (debounceRef.current) clearTimeout(debounceRef.current);
                       setSearch("");
                       setDebouncedSearch("");
                     }}
@@ -391,8 +396,10 @@ export function ProfileTabs({ username }: { username: string }) {
             {/* Active filter indicator */}
             {hasFilters && (
               <div className="flex items-center gap-2">
-                <span className="text-xs text-steel">
-                  {filtered.length} result{filtered.length !== 1 ? "s" : ""} found
+                <span className="text-xs text-steel" aria-live="polite">
+                  {searchPending || loading
+                    ? "Searching…"
+                    : `${filtered.length} result${filtered.length !== 1 ? "s" : ""} found`}
                 </span>
                 <button
                   onClick={clearFilters}
