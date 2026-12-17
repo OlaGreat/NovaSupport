@@ -16,6 +16,7 @@ pub enum Error {
     EmptyMessage = 4,
     MessageTooLong = 5,
     InvalidAssetCode = 6,
+    InvalidRecipient = 7,
 
     // Authorization errors (100-199)
     NotRecipient = 102,
@@ -48,6 +49,7 @@ pub enum DataKey {
     Admin,
     PendingAdmin,
     Paused,
+    SupporterSeen(Address, Address),
 }
 
 #[derive(Clone)]
@@ -149,6 +151,9 @@ pub fn unpause(e: Env) -> Result<(), Error> {
         if paused {
             return Err(Error::ContractPaused);
         }
+        if r == e.current_contract_address() {
+            return Err(Error::InvalidRecipient);
+        }
 
         // Validate amount
         if o < 0 {
@@ -190,9 +195,14 @@ pub fn unpause(e: Env) -> Result<(), Error> {
         st.set(&DataKey::SupportCount, &nct);
         st.extend_ttl(&DataKey::SupportCount, LEDGERS_THRESHOLD, LEDGERS_TO_LIVE);
 
-        let rct: u32 = st.get(&DataKey::RecipientCount(r.clone())).unwrap_or(0);
-        let nrct = rct.checked_add(1).ok_or(Error::Overflow)?;
-        st.set(&DataKey::RecipientCount(r.clone()), &nrct);
+        let seen_key = DataKey::SupporterSeen(r.clone(), s.clone());
+        if !st.has(&seen_key) {
+            let rct: u32 = st.get(&DataKey::RecipientCount(r.clone())).unwrap_or(0);
+            let nrct = rct.checked_add(1).ok_or(Error::Overflow)?;
+            st.set(&DataKey::RecipientCount(r.clone()), &nrct);
+            st.set(&seen_key, &true);
+        }
+        st.extend_ttl(&seen_key, LEDGERS_THRESHOLD, LEDGERS_TO_LIVE);
         st.extend_ttl(
             &DataKey::RecipientCount(r.clone()),
             LEDGERS_THRESHOLD,
@@ -431,6 +441,7 @@ mod test {
 
         // Verify support_count() returns the correct global count
         assert_eq!(client.support_count(), 2);
+        assert_eq!(client.recipient_count(&recipient), 1);
         assert_eq!(
             client.get_total_by_asset(&recipient, &asset),
             8_000_000_i128

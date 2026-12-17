@@ -5,11 +5,12 @@ import { prisma } from "../db.js";
 import { seedUser, seedProfile, cleanupTestData } from "../test-harness.js";
 
 function makePrismaMock(updateManyResult: { count: number } = { count: 0 }) {
+  const findMany = mock.fn(async () => Array.from({ length: updateManyResult.count }, (_, i) => ({ id: `report-${i}` })));
   const updateMany = mock.fn((_args: { where: unknown; data: unknown }) =>
     Promise.resolve(updateManyResult),
   );
   return {
-    profileReport: { updateMany },
+    profileReport: { findMany, updateMany },
     _updateMany: updateMany,
   };
 }
@@ -25,6 +26,7 @@ test("purges reporterIp only for reports past their expiresAt", async () => {
 
   const [args] = prisma._updateMany.mock.calls[0].arguments;
   assert.deepEqual(args.where, {
+    id: { in: ["report-0", "report-1"] },
     expiresAt: { lte: now },
     reporterIp: { not: null },
   });
