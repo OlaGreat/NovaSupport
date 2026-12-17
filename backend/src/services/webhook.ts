@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { logger } from "../logger.js";
+import { validateWebhookUrl } from "../utils/url-validator.js";
 
 // One delay per retry: 3 attempts total means 2 retries, so 2 tiers (#1502).
 const BACKOFF_SCHEDULE_SECONDS = [1, 10];
@@ -52,6 +53,15 @@ export async function deliverWebhook(
   payload: WebhookPayload,
   signal?: AbortSignal,
 ): Promise<DeliveryResult> {
+  const validationError = await validateWebhookUrl(url);
+  if (validationError) {
+    return {
+      status: "failed",
+      error: `Webhook URL rejected: ${validationError}`,
+      willRetry: false,
+    };
+  }
+
   const signature = generateSignature(secret, payload);
   const payloadString = canonicalJsonStringify(payload);
 
