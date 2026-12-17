@@ -652,6 +652,63 @@ All errors return JSON with an \`error\` field and optional \`code\`:
     }
   });
 
+  // ── Stellar federation (#1700) ─────────────────────────────────────────
+  // Registered BEFORE the global cors() middleware for the same reason as the
+  // stellar.toml route above: SEP-2 federation responses must be readable from
+  // every browser origin, and the global allowlist would reject wallet-origin
+  // requests before this handler could set its open Access-Control-Allow-Origin
+  // header. The handler below sets that header itself.
+  app.get("/federation", federationLimiter, async (req, res) => {
+    // Stellar spec requires CORS open to all origins on this endpoint
+    res.setHeader("Access-Control-Allow-Origin", "*");
+
+    const q = getQueryString(req.query.q);
+
+    if (!q) {
+      return sendError(res, 400, "Missing required parameter: q", "MISSING_PARAMETER");
+    }
+
+    // Only handle forward lookups for this domain
+    const FEDERATION_DOMAIN = process.env.FEDERATION_DOMAIN ?? "novasupport.xyz";
+    const suffix = `*${FEDERATION_DOMAIN}`;
+
+    if (!q.endsWith(suffix)) {
+      return sendError(
+        res,
+        400,
+        `Federation address must end with ${suffix}`,
+        "INVALID_FEDERATION_ADDRESS",
+      );
+    }
+
+    const username = q.slice(0, q.length - suffix.length);
+
+    if (!username) {
+      return sendError(res, 400, "Invalid federation address: missing username", "INVALID_FEDERATION_ADDRESS");
+    }
+
+    try {
+      const profile = await prisma.profile.findUnique({
+        where: { username },
+        select: { walletAddress: true },
+      });
+
+      if (!profile) {
+        return res.status(404).json({
+          code: "not_found",
+          message: "No profile found for that username",
+        });
+      }
+
+      return res.json({
+        stellar_address: q,
+        account_id: profile.walletAddress,
+      });
+    } catch (e: unknown) {
+      req.log.error({ err: e }, "database error in federation lookup");
+      return sendError(res, 500, "Internal server error");
+    }
+  });
   app.use(
     cors({
       origin: (origin, callback) => {
@@ -2345,7 +2402,11 @@ All errors return JSON with an \`error\` field and optional \`code\`:
         ghData.displayName = sanitizeString("displayName", ghData.displayName).result;
         ghData.bio = sanitizeString("bio", ghData.bio).result;
         if (ghData.websiteUrl) {
-          ghData.websiteUrl = sanitizeString("websiteUrl", ghData.websiteUrl).result || null;
+          // #1702: one policy for websiteUrl across both write paths — PATCH
+          // requires https://, so the GitHub import must not persist an http URL
+          // the direct endpoint would reject.
+          const sanitizedWebsite = sanitizeString("websiteUrl", ghData.websiteUrl).result || "";
+          ghData.websiteUrl = sanitizedWebsite.startsWith("https://") ? sanitizedWebsite : null;
         }
         if (ghData.twitterHandle) {
           ghData.twitterHandle = sanitizeString("twitterHandle", ghData.twitterHandle).result || null;
@@ -4228,6 +4289,14 @@ All errors return JSON with an \`error\` field and optional \`code\`:
           data: { avatarUrl: publicUrl },
           include: { acceptedAssets: true },
         });
+        // #1701: old files are orphan-free cleanup only; failure must not fail
+        // the request because the new avatar is already live.
+        const stalePaths = oldPaths.filter((oldPath) => oldPath !== path);
+        if (stalePaths.length > 0) {
+          await supabaseClient.storage.from(bucket).remove(stalePaths).catch((err: unknown) => {
+            req.log.warn({ err }, "old avatar cleanup failed after successful upload");
+          });
+        }
         return res.json(updated);
       } catch (e: unknown) {
         req.log.error({ err: e }, "database error updating avatarUrl");
@@ -4987,7 +5056,9 @@ All errors return JSON with an \`error\` field and optional \`code\`:
   const recurringSchema = z.object({
     profileId:   z.string().min(1),
     amount:      z.string().regex(/^\d+(\.\d{1,7})?$/, "amount must be a positive decimal with up to 7 decimal places").refine(v => parseFloat(v) > 0, "amount must be greater than zero"),
-    assetCode:   z.string().min(1).max(12).optional().default("XLM"),
+    // #1699: same uppercase-only format as every other asset-code write path;
+    // lowercase codes would never match an AcceptedAsset.code (strict equality).
+    assetCode:   z.string().regex(/^[A-Z]{1,12}$/, "assetCode must be 1-12 uppercase letters").optional().default("XLM"),
     assetIssuer: stellarAddress.optional().nullable(),
     frequency:   z.enum(["weekly", "monthly"]),
   });
@@ -5622,57 +5693,6 @@ All errors return JSON with an \`error\` field and optional \`code\`:
    *       404:
    *         description: No profile found for that username
    */
-  app.get("/federation", federationLimiter, async (req, res) => {
-    // Stellar spec requires CORS open to all origins on this endpoint
-    res.setHeader("Access-Control-Allow-Origin", "*");
-
-    const q = getQueryString(req.query.q);
-
-    if (!q) {
-      return sendError(res, 400, "Missing required parameter: q", "MISSING_PARAMETER");
-    }
-
-    // Only handle forward lookups for this domain
-    const FEDERATION_DOMAIN = process.env.FEDERATION_DOMAIN ?? "novasupport.xyz";
-    const suffix = `*${FEDERATION_DOMAIN}`;
-
-    if (!q.endsWith(suffix)) {
-      return sendError(
-        res,
-        400,
-        `Federation address must end with ${suffix}`,
-        "INVALID_FEDERATION_ADDRESS",
-      );
-    }
-
-    const username = q.slice(0, q.length - suffix.length);
-
-    if (!username) {
-      return sendError(res, 400, "Invalid federation address: missing username", "INVALID_FEDERATION_ADDRESS");
-    }
-
-    try {
-      const profile = await prisma.profile.findUnique({
-        where: { username },
-        select: { walletAddress: true },
-      });
-
-      if (!profile) {
-        return res.status(404).json({
-          code: "not_found",
-          message: "No profile found for that username",
-        });
-      }
-
-      return res.json({
-        stellar_address: q,
-        account_id: profile.walletAddress,
-      });
-    } catch (e: unknown) {
-      req.log.error({ err: e }, "database error in federation lookup");
-      return sendError(res, 500, "Internal server error");
-    }
-  });
 
   // ── Mount v1 router ───────────────────────────────────────────────────
   // Primary versioned endpoint: /v1/...
