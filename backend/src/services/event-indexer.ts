@@ -192,8 +192,7 @@ export class EventIndexer {
     let ingested = 0;
     await this.prisma.$transaction(async (tx) => {
       for (const event of page.events) {
-        const profileId =
-          profileByAddress.get(event.recipientAddress) ?? "__orphan__";
+        const profileId = profileByAddress.get(event.recipientAddress);
 
         // Use the contract event's tx hash as the natural idempotency key.
         // SupportTransaction.txHash has a unique index so a duplicate insert
@@ -202,6 +201,13 @@ export class EventIndexer {
           where: { txHash: event.txHash },
           select: { id: true },
         });
+        if (!profileId) {
+          logger.warn(
+            { txHash: event.txHash, recipientAddress: event.recipientAddress },
+            "Skipping support event with no matching profile",
+          );
+          continue;
+        }
         await tx.supportTransaction.upsert({
           where: { txHash: event.txHash },
           update: {

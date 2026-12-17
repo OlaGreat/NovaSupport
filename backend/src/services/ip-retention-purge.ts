@@ -51,6 +51,18 @@ export async function purgeExpiredRevokedTokens(prismaClient = prisma, now = new
   return result.count;
 }
 
+export async function purgeExpiredAuthChallenges(prismaClient = prisma, now = new Date()) {
+  const result = await prismaClient.authChallenge.deleteMany({
+    where: { expiresAt: { lte: now } },
+  });
+
+  if (result.count > 0) {
+    logger.info({ purged: result.count }, "Purged expired auth challenges");
+  }
+
+  return result.count;
+}
+
 async function maybeRunPurge(): Promise<void> {
   const runAt = new Date();
 
@@ -86,6 +98,7 @@ async function maybeRunRevokedTokenPurge(): Promise<void> {
 
   try {
     await purgeExpiredRevokedTokens();
+    await purgeExpiredAuthChallenges();
   } catch (err) {
     await releaseScheduledJobClaim(REVOKED_TOKEN_PURGE_JOB_NAME, runAt).catch((releaseErr) => {
       logger.error({ err: releaseErr }, "Failed to release revoked token purge claim");
