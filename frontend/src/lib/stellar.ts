@@ -56,29 +56,33 @@ export function validateWalletAddress(rawAddress: string): ValidationResult {
     return { isValid: false, error: "Wallet address is required." };
   }
 
-  if (address.length < 56) {
-    return {
-      isValid: false,
-      error: "Wallet address must contain 56 characters.",
-    };
+  if (address.startsWith("G")) {
+    if (address.length !== 56) {
+      return {
+        isValid: false,
+        error: "Stellar G... addresses must contain 56 characters.",
+      };
+    }
+    if (!StrKey.isValidEd25519PublicKey(address)) {
+      return { isValid: false, error: "Wallet address appears invalid." };
+    }
+    return { isValid: true };
   }
 
-  if (address.length > 56) {
-    return {
-      isValid: false,
-      error: "Wallet address must contain exactly 56 characters.",
-    };
+  if (address.startsWith("M")) {
+    if (address.length !== 69) {
+      return {
+        isValid: false,
+        error: "Stellar M... addresses must contain 69 characters.",
+      };
+    }
+    if (!StrKey.isValidMed25519PublicKey(address)) {
+      return { isValid: false, error: "Wallet address appears invalid." };
+    }
+    return { isValid: true };
   }
 
-  if (!address.startsWith("G")) {
-    return { isValid: false, error: "Stellar addresses must start with G." };
-  }
-
-  if (!StrKey.isValidEd25519PublicKey(address)) {
-    return { isValid: false, error: "Wallet address appears invalid." };
-  }
-
-  return { isValid: true };
+  return { isValid: false, error: "Stellar addresses must start with G or M." };
 }
 
 // ─── #274: Stellar network failure handling ─────────────────────────────────
