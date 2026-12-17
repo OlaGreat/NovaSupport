@@ -4273,7 +4273,7 @@ All errors return JSON with an \`error\` field and optional \`code\`:
 
   const ADMIN_WALLET = process.env.ADMIN_WALLET_ADDRESS ?? "";
 
-  v1Router.post("/profiles/:username/badges", requireAuth, async (req, res) => {
+  v1Router.post("/profiles/:username/badges", requireAuth, writeLimiter, async (req, res) => {
     // Admin-only: only the configured admin wallet may assign badges
     if (!ADMIN_WALLET) {
       return sendError(res, 503, "Admin endpoint not configured");
@@ -4341,7 +4341,7 @@ All errors return JSON with an \`error\` field and optional \`code\`:
    *       500:
    *         description: Internal server error
    */
-  v1Router.delete("/profiles/:username/badges/:badgeId", requireAuth, async (req, res) => {
+  v1Router.delete("/profiles/:username/badges/:badgeId", requireAuth, writeLimiter, async (req, res) => {
     // Admin-only: only the configured admin wallet may revoke badges (#1336)
     if (!ADMIN_WALLET) {
       return sendError(res, 503, "Admin endpoint not configured");
@@ -4393,7 +4393,7 @@ All errors return JSON with an \`error\` field and optional \`code\`:
    *       500:
    *         description: Internal server error
    */
-  v1Router.post("/admin/webhooks/requeue", requireAuth, async (req, res) => {
+  v1Router.post("/admin/webhooks/requeue", requireAuth, writeLimiter, async (req, res) => {
     if (!ADMIN_WALLET) {
       return sendError(res, 503, "Admin endpoint not configured");
     }
@@ -5126,6 +5126,7 @@ All errors return JSON with an \`error\` field and optional \`code\`:
   });
 
   v1Router.patch("/recurring-support/:id", requireAuth, writeLimiter, async (req, res) => {
+    try {
     const { id } = req.params;
 
     const parsed = patchRecurringSupportSchema.safeParse(req.body);
@@ -5258,17 +5259,21 @@ All errors return JSON with an \`error\` field and optional \`code\`:
     }
 
     return res.json(updated);
+    } catch (err) {
+      req.log.error({ err }, "database error updating recurring support");
+      return sendError(res, 500, "Internal server error");
+    }
   });
 
   v1Router.get("/recurring-support/:id", requireAuth, async (req, res) => {
     const { id } = req.params;
-
+    try {
     const user = await prisma.user.findFirst({ where: { email: req.auth!.walletAddress } });
     if (!user) return sendError(res, 401, "User not found");
 
     const subscription = await prisma.recurringSupport.findUnique({
       where: { id: id as string },
-      include: { profile: { select: { username: true, displayName: true } } },
+      include: { profile: { select: { username: true, displayName: true, walletAddress: true, ownerId: true } } },
     });
 
     if (!subscription) return sendError(res, 404, "Recurring support not found");
@@ -5276,17 +5281,20 @@ All errors return JSON with an \`error\` field and optional \`code\`:
     // Allow access to the supporter who owns the subscription OR the profile owner,
     // matching the authorization already granted by the list endpoint (#1334).
     const isSupporter = subscription.supporterId === user.id;
-    const profile = subscription.profile as { username: string; displayName: string } & Record<string, unknown>;
-    const profileRecord = await prisma.profile.findUnique({ where: { username: profile.username } });
-    const isOwner = profileRecord ? isProfileOwner(req.auth, profileRecord) : false;
+    const profile = subscription.profile as { username: string; displayName: string; walletAddress: string; ownerId: string | null };
+    const isOwner = isProfileOwner(req.auth, profile);
     if (!isSupporter && !isOwner) return sendError(res, 403, "Forbidden");
 
     return res.json(subscription);
+    } catch (err) {
+      req.log.error({ err }, "database error fetching recurring support");
+      return sendError(res, 500, "Internal server error");
+    }
   });
 
   v1Router.delete("/recurring-support/:id", requireAuth, writeLimiter, async (req, res) => {
     const { id } = req.params;
-
+    try {
     const user = await prisma.user.findFirst({ where: { email: req.auth!.walletAddress } });
     if (!user) return sendError(res, 401, "User not found");
 
@@ -5307,6 +5315,10 @@ All errors return JSON with an \`error\` field and optional \`code\`:
     });
 
     return res.status(200).json({ ok: true });
+    } catch (err) {
+      req.log.error({ err }, "database error deleting recurring support");
+      return sendError(res, 500, "Internal server error");
+    }
   });
 
   /**
