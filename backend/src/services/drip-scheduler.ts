@@ -4,6 +4,9 @@ import { logger } from "../logger.js";
 import { Metrics } from "../metrics.js";
 
 const DRIP_BATCH_SIZE = 100;
+// #1695: an unclaimed pending execution older than one weekly cycle is
+// abandoned so a never-paying supporter cannot accumulate unbounded rows.
+const PENDING_EXPIRY_MS = 7 * 24 * 60 * 60 * 1000;
 
 export function addMonths(date: Date, months: number): Date {
   const result = new Date(date);
@@ -19,6 +22,16 @@ export function addMonths(date: Date, months: number): Date {
 }
 
 export async function processDueRecurringSupports(prismaClient = prisma, now = new Date()) {
+  // #1695: expire stale pending executions up front. Completion endpoints only
+  // accept the live pending row, so an abandoned one is safe to mark dead.
+  const abandoned = await prismaClient.recurringSupportExecution.updateMany({
+    where: { status: "pending", createdAt: { lt: new Date(now.getTime() - PENDING_EXPIRY_MS) } },
+    data: { status: "abandoned" },
+  });
+  if (abandoned.count > 0) {
+    logger.info({ count: abandoned.count }, "Expired stale pending recurring-support executions");
+  }
+
   let cursor: string | undefined;
 
   do {
@@ -68,15 +81,24 @@ export async function processDueRecurringSupports(prismaClient = prisma, now = n
             : addMonths(nextRunAt, 1);
       }
 
+      // #1695: never stack a second pending execution on a subscription whose
+      // previous one is still unresolved; the DB partial-unique index below is
+      // the hard backstop, this check keeps the common path rejection-free.
+      const pendingCount = await prismaClient.recurringSupportExecution.count({
+        where: { recurringSupportId: support.id, status: "pending" },
+      });
+
       // Atomically create the execution and claim the subscription in a single
       // transaction so concurrent scheduler instances cannot double-process.
       await prismaClient.$transaction(async (transaction) => {
-        await transaction.recurringSupportExecution.create({
-          data: {
-            recurringSupportId: support.id,
-            status: "pending",
-          },
-        });
+        if (pendingCount === 0) {
+          await transaction.recurringSupportExecution.create({
+            data: {
+              recurringSupportId: support.id,
+              status: "pending",
+            },
+          });
+        }
 
         const claimed = await transaction.$executeRaw`
           UPDATE "RecurringSupport"
@@ -88,6 +110,10 @@ export async function processDueRecurringSupports(prismaClient = prisma, now = n
           throw new Error("Recurring support was already claimed");
         }
       });
+
+      if (pendingCount > 0) {
+        logger.warn({ dripId: support.id }, "Skipped recurring support execution creation: previous pending execution unresolved");
+      }
 
       logger.info({
         dripId: support.id,

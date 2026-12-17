@@ -72,7 +72,10 @@ model AcceptedAsset {
   profile   Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
 
   @@index([profileId])
-  // Fix #704: prevent duplicate (profileId, code, issuer) rows created by concurrent PATCH requests
+  // Fix #704: prevent duplicate (profileId, code, issuer) rows created by concurrent PATCH requests.
+  // #1696: Postgres treats NULL issuers as distinct, so this composite unique
+  // alone cannot stop duplicate XLM rows; the migration adds a partial unique
+  // index on (profileId, code) WHERE issuer IS NULL as the real guarantee.
   @@unique([profileId, code, issuer])
 }
 
@@ -181,6 +184,9 @@ model WebhookDelivery {
 
   @@index([webhookId])
   @@index([status, nextRetryAt])
+  // #1697: backs GET /profiles/:username/webhooks/:id/deliveries, which filters
+  // by webhookId and sorts by createdAt desc.
+  @@index([webhookId, createdAt(sort: Desc)])
 }
 
 model RecurringSupport {
@@ -190,6 +196,8 @@ model RecurringSupport {
   amount           Decimal                     @db.Decimal(18, 7)
   assetCode        String                      @default("XLM")
   assetIssuer      String?
+  // #1698: CHECK (frequency IN ('weekly','monthly')) added in the migration,
+  // mirroring the AcceptedAsset safety-net precedent; Zod still validates first.
   frequency        String
   nextRunAt        DateTime                    @default(now())
   status           String                      @default("active")
