@@ -45,7 +45,7 @@ export function OnboardingChecklist({ username, milestoneCount }: Props) {
 
     apiFetch(`${API_BASE_URL}/profiles/${username}`)
       .then(async (res) => {
-        if (!res.ok) return;
+        if (!res.ok) throw new Error(`Profile fetch failed: ${res.status}`);
         const data = await res.json();
         setProfile({
           emailVerified: Boolean(data.emailVerified),
@@ -57,7 +57,19 @@ export function OnboardingChecklist({ username, milestoneCount }: Props) {
         });
         setDismissed(false);
       })
-      .catch(() => {});
+      .catch(() => {
+        // A failed fetch is not the same as dismissing the checklist; show it
+        // with conservative defaults so a transient error doesn't hide it.
+        setProfile({
+          emailVerified: false,
+          avatarUrl: null,
+          bio: "",
+          websiteUrl: null,
+          twitterHandle: null,
+          githubHandle: null,
+        });
+        setDismissed(false);
+      });
   }, [username]);
 
   if (dismissed || !profile) return null;

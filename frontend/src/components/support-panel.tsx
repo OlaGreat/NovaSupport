@@ -152,11 +152,12 @@ export function SupportPanel({
     try {
       await navigator.clipboard.writeText(walletAddress);
       setCopied(true);
+      showToast("Recipient address copied", "success");
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      // silently fail
+      showToast("Failed to copy recipient address", "error");
     }
-  }, [walletAddress]);
+  }, [walletAddress, showToast]);
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
@@ -555,6 +556,9 @@ export function SupportPanel({
               </svg>
             )}
           </button>
+          <span role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+            {copied ? "Recipient address copied" : ""}
+          </span>
         </div>
       </div>
 
