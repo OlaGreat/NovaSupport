@@ -33,7 +33,13 @@ export interface WalletAdapter {
   id: WalletId;
   name: string;
   icon: string;
+  /** Synchronous best-effort check, safe to call during render. */
   isAvailable(): boolean;
+  /**
+   * Optional authoritative check using the same mechanism `connect()` relies
+   * on. Adapters without it are detected through `isAvailable()` alone.
+   */
+  detect?(): Promise<boolean>;
   connect(): Promise<string>;
   signTransaction(xdr: string, options: SignTransactionOptions): Promise<string>;
 }
@@ -71,18 +77,52 @@ function isFreighterDecline(message: string): boolean {
   return FREIGHTER_DECLINE_PATTERN.test(message);
 }
 
+// #1647: connect() and signTransaction() talk to the extension through
+// @stellar/freighter-api's messaging channel, not through `window.freighter`,
+// which not every Freighter version injects. Detection therefore asks the same
+// API (`isConnected()`), and remembers a positive answer so the synchronous
+// isAvailable() agrees with it afterwards.
+let freighterDetected = false;
+
+// Load @stellar/freighter-api once and share the module between detection,
+// connect() and signTransaction(), so concurrent callers never race separate
+// dynamic imports of it. A failed load is not cached, so it can be retried.
+let freighterApiPromise: Promise<typeof import("@stellar/freighter-api")> | null = null;
+
+function loadFreighterApi() {
+  freighterApiPromise ??= import("@stellar/freighter-api").catch((error) => {
+    freighterApiPromise = null;
+    throw error;
+  });
+  return freighterApiPromise;
+}
+
 const freighterAdapter: WalletAdapter = {
   id: "freighter",
   name: "Freighter",
   icon: "\u{1F6A2}", // ship
   isAvailable() {
     if (typeof window === "undefined") return false;
-    return !!(window as any).freighter;
+    return freighterDetected || !!(window as any).freighter;
+  },
+  async detect() {
+    if (typeof window === "undefined") return false;
+    try {
+      const api = await loadFreighterApi();
+      if (typeof api.isConnected === "function") {
+        const result = await api.isConnected();
+        if (result?.isConnected) {
+          freighterDetected = true;
+          return true;
+        }
+      }
+    } catch {
+      // Extension messaging unavailable; fall back to the global check.
+    }
+    return this.isAvailable();
   },
   async connect() {
-    const { getAddress, isAllowed, setAllowed } = await import(
-      "@stellar/freighter-api"
-    );
+    const { getAddress, isAllowed, setAllowed } = await loadFreighterApi();
     const access = await isAllowed();
     if (!access.isAllowed) {
       const permission = await setAllowed();
@@ -100,7 +140,7 @@ const freighterAdapter: WalletAdapter = {
     return result.address;
   },
   async signTransaction(xdr, { address, networkPassphrase }) {
-    const { signTransaction } = await import("@stellar/freighter-api");
+    const { signTransaction } = await loadFreighterApi();
     const result = await signTransaction(xdr, { address, networkPassphrase });
     if (result.error) {
       const message = String(result.error);
@@ -182,8 +222,32 @@ const ALL_ADAPTERS: WalletAdapter[] = [
   lobstrAdapter,
 ];
 
+/** Synchronous best-effort list, based on each adapter's `isAvailable()`. */
 export function getAvailableWallets(): WalletAdapter[] {
   return ALL_ADAPTERS.filter((a) => a.isAvailable());
+}
+
+/**
+ * Authoritative list: uses each adapter's `detect()` when it has one (for
+ * Freighter, the same freighter-api channel `connect()` uses), otherwise
+ * `isAvailable()`. Never rejects; a failing check counts as unavailable.
+ */
+export async function detectAvailableWallets(): Promise<WalletAdapter[]> {
+  const results = await Promise.all(
+    ALL_ADAPTERS.map(async (adapter) => {
+      try {
+        return adapter.detect ? await adapter.detect() : adapter.isAvailable();
+      } catch {
+        return false;
+      }
+    }),
+  );
+  return ALL_ADAPTERS.filter((_, i) => results[i]);
+}
+
+/** Test-only: forget a cached Freighter detection. */
+export function __resetWalletDetectionForTests() {
+  freighterDetected = false;
 }
 
 export function getWalletAdapter(id: WalletId): WalletAdapter | undefined {
