@@ -4626,70 +4626,86 @@ All errors return JSON with an \`error\` field and optional \`code\`:
         return sendError(res, 403, "Forbidden: You do not own this profile");
       }
 
-      const milestone = await prisma.milestone.findUnique({
-        where: { id: milestoneId },
-      });
-
-      if (!milestone || milestone.profileId !== profile.id) {
-        return sendError(res, 404, "Milestone not found");
-      }
-
       const parsed = createMilestoneSchema.partial().safeParse(req.body);
       if (!parsed.success) {
         return sendError(res, 400, "Invalid request body");
       }
 
-      if (milestone.status === "reached" && parsed.data.targetAmount !== undefined) {
-        return sendError(res, 400, "Cannot change targetAmount of a reached milestone");
-      }
+      // #1655: Wrap the read-decide-write sequence in a Serializable transaction
+      // to match the create/webhook/recurring-support endpoints. Without this, a
+      // concurrent support-transaction increment that lands between the plain
+      // findUnique and the plain update causes the PATCH to commit a stale
+      // status/reachedAt determination based on an already-superseded currentAmount.
+      const updated = await prisma.$transaction(
+        async (tx) => {
+          const milestone = await tx.milestone.findUnique({
+            where: { id: milestoneId },
+          });
 
-      // If the asset identity is changing, reset progress so amounts aren't
-      // silently misrepresented in the new currency.
-      const assetChanging =
-        (parsed.data.assetCode !== undefined && parsed.data.assetCode !== milestone.assetCode) ||
-        (parsed.data.assetIssuer !== undefined && parsed.data.assetIssuer !== milestone.assetIssuer);
+          if (!milestone || milestone.profileId !== profile.id) {
+            throw new Error("MILESTONE_NOT_FOUND");
+          }
 
-      // Validate new asset against accepted assets if asset is being changed
-      if (assetChanging) {
-        const newAssetCode = parsed.data.assetCode ?? milestone.assetCode;
-        const newAssetIssuer = parsed.data.assetIssuer ?? milestone.assetIssuer;
-        const acceptedCodes = profile.acceptedAssets.map((a: { code: string }) => a.code);
-        if (acceptedCodes.length > 0 && !isAcceptedAssetPair(profile.acceptedAssets, newAssetCode, newAssetIssuer ?? null)) {
-          return sendError(
-            res,
-            400,
-            `Asset '${newAssetCode}'${newAssetIssuer ? ` (issuer ${newAssetIssuer})` : ""} is not accepted by this profile. Accepted: ${acceptedCodes.join(", ")}`,
-          );
-        }
-      }
+          if (milestone.status === "reached" && parsed.data.targetAmount !== undefined) {
+            throw new Error("MILESTONE_ALREADY_REACHED");
+          }
 
-      const data: typeof parsed.data & {
-        currentAmount?: number;
-        status?: string;
-        reachedAt?: Date | null;
-      } = { ...parsed.data };
+          // If the asset identity is changing, reset progress so amounts aren't
+          // silently misrepresented in the new currency.
+          const assetChanging =
+            (parsed.data.assetCode !== undefined && parsed.data.assetCode !== milestone.assetCode) ||
+            (parsed.data.assetIssuer !== undefined && parsed.data.assetIssuer !== milestone.assetIssuer);
 
-      if (assetChanging) {
-        data.currentAmount = 0;
-        data.status = "active";
-        data.reachedAt = null;
-      } else if (
-        parsed.data.targetAmount !== undefined &&
-        Number(milestone.currentAmount) >= Number(parsed.data.targetAmount)
-      ) {
-        data.status = "reached";
-        data.reachedAt = milestone.reachedAt ?? new Date();
-      } else if (milestone.status === "reached" && parsed.data.title !== undefined) {
-        data.reachedAt = milestone.reachedAt;
-      }
+          // Validate new asset against accepted assets if asset is being changed
+          if (assetChanging) {
+            const newAssetCode = parsed.data.assetCode ?? milestone.assetCode;
+            const newAssetIssuer = parsed.data.assetIssuer ?? milestone.assetIssuer;
+            const acceptedCodes = profile.acceptedAssets.map((a: { code: string }) => a.code);
+            if (acceptedCodes.length > 0 && !isAcceptedAssetPair(profile.acceptedAssets, newAssetCode, newAssetIssuer ?? null)) {
+              throw Object.assign(new Error("ASSET_NOT_ACCEPTED"), {
+                message422: `Asset '${newAssetCode}'${newAssetIssuer ? ` (issuer ${newAssetIssuer})` : ""} is not accepted by this profile. Accepted: ${acceptedCodes.join(", ")}`,
+              });
+            }
+          }
 
-      const updated = await prisma.milestone.update({
-        where: { id: milestoneId },
-        data,
-      });
+          const data: typeof parsed.data & {
+            currentAmount?: number;
+            status?: string;
+            reachedAt?: Date | null;
+          } = { ...parsed.data };
+
+          if (assetChanging) {
+            data.currentAmount = 0;
+            data.status = "active";
+            data.reachedAt = null;
+          } else if (
+            parsed.data.targetAmount !== undefined &&
+            Number(milestone.currentAmount) >= Number(parsed.data.targetAmount)
+          ) {
+            data.status = "reached";
+            data.reachedAt = milestone.reachedAt ?? new Date();
+          } else if (milestone.status === "reached" && parsed.data.title !== undefined) {
+            data.reachedAt = milestone.reachedAt;
+          }
+
+          return tx.milestone.update({
+            where: { id: milestoneId },
+            data,
+          });
+        },
+        { isolationLevel: "Serializable" },
+      );
 
       res.json(updated);
-    } catch {
+    } catch (err) {
+      if (err instanceof Error) {
+        if (err.message === "MILESTONE_NOT_FOUND") return sendError(res, 404, "Milestone not found");
+        if (err.message === "MILESTONE_ALREADY_REACHED") return sendError(res, 400, "Cannot change targetAmount of a reached milestone");
+        if (err.message === "ASSET_NOT_ACCEPTED") {
+          const e = err as Error & { message422?: string };
+          return sendError(res, 400, e.message422 ?? "Asset not accepted by this profile");
+        }
+      }
       return sendError(res, 500, "Internal server error");
     }
   });
@@ -5183,17 +5199,63 @@ All errors return JSON with an \`error\` field and optional \`code\`:
     // to match the DELETE endpoint's behaviour and keep records consistent.
     const isCancellingNow = status === "cancelled" && subscription.status !== "cancelled";
 
-    const updated = await prisma.recurringSupport.update({
-      where: { id: id as string },
-      data: {
-        ...(status ? { status } : {}),
-        ...(isCancellingNow ? { cancelledAt: new Date() } : {}),
-        ...(frequency ? { frequency } : {}),
-        ...(amount ? { amount } : {}),
-        ...(assetIssuer !== undefined ? { assetIssuer } : {}),
-        ...(nextRunAt ? { nextRunAt } : {}),
-      },
-    });
+    // #1654: When assetIssuer is being changed, re-run the same dedup guard
+    // used at creation time inside a Serializable transaction. Without this, a
+    // caller could PATCH one subscription's issuer to match another active
+    // subscription, producing two active rows for the same
+    // (supporterId, profileId, assetCode, assetIssuer) tuple.
+    let updated: Awaited<ReturnType<typeof prisma.recurringSupport.update>>;
+    if (assetIssuer !== undefined && assetIssuer !== subscription.assetIssuer) {
+      try {
+        updated = await prisma.$transaction(
+          async (tx) => {
+            const duplicate = await tx.recurringSupport.findFirst({
+              where: {
+                supporterId: subscription.supporterId,
+                profileId: subscription.profileId,
+                assetCode: subscription.assetCode,
+                assetIssuer: assetIssuer ?? null,
+                status: { not: "cancelled" },
+                NOT: { id: id as string },
+              },
+            });
+            if (duplicate) {
+              throw new Error("DUPLICATE_RECURRING_SUPPORT");
+            }
+
+            return tx.recurringSupport.update({
+              where: { id: id as string },
+              data: {
+                ...(status ? { status } : {}),
+                ...(isCancellingNow ? { cancelledAt: new Date() } : {}),
+                ...(frequency ? { frequency } : {}),
+                ...(amount ? { amount } : {}),
+                assetIssuer: assetIssuer ?? null,
+                ...(nextRunAt ? { nextRunAt } : {}),
+              },
+            });
+          },
+          { isolationLevel: "Serializable" },
+        );
+      } catch (err) {
+        if (err instanceof Error && err.message === "DUPLICATE_RECURRING_SUPPORT") {
+          return sendError(res, 409, "An active subscription for this profile and asset already exists", "DUPLICATE_RECURRING_SUPPORT");
+        }
+        throw err;
+      }
+    } else {
+      updated = await prisma.recurringSupport.update({
+        where: { id: id as string },
+        data: {
+          ...(status ? { status } : {}),
+          ...(isCancellingNow ? { cancelledAt: new Date() } : {}),
+          ...(frequency ? { frequency } : {}),
+          ...(amount ? { amount } : {}),
+          ...(assetIssuer !== undefined ? { assetIssuer } : {}),
+          ...(nextRunAt ? { nextRunAt } : {}),
+        },
+      });
+    }
 
     return res.json(updated);
   });
