@@ -744,6 +744,7 @@ export default function DashboardPage() {
                     <button
                       key={period}
                       type="button"
+                      aria-pressed={selectedPeriod === period}
                       onClick={() => setSelectedPeriod(period)}
                       className={`min-h-[44px] rounded-full px-4 py-2 text-xs font-semibold transition ${
                         selectedPeriod === period
@@ -1008,13 +1009,14 @@ export default function DashboardPage() {
               </h3>
               {settings.email ? (
                 <label className="flex items-center justify-between gap-4 rounded-2xl border border-white/10 bg-white/[0.02] px-4 py-3">
-                  <span className="text-sm text-sky/80">
+                  <span id="notify-support-label" className="text-sm text-sky/80">
                     Email me when I receive a new support transaction
                   </span>
                   <button
                     type="button"
                     role="switch"
                     aria-checked={Boolean(settings.notifyOnSupport)}
+                    aria-labelledby="notify-support-label"
                     onClick={() =>
                       handleNotificationToggle(!settings.notifyOnSupport)
                     }
@@ -1087,7 +1089,9 @@ export default function DashboardPage() {
                         : "Unknown"}
                     </span>
                     <span className="text-sm font-bold text-white">
-                      {parseFloat(drip.amount).toLocaleString()}{" "}
+                      {parseFloat(drip.amount).toLocaleString(undefined, {
+                        maximumFractionDigits: 7,
+                      })}{" "}
                       {drip.assetCode}
                     </span>
                     <span className="rounded-full border border-white/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase text-sky/70">

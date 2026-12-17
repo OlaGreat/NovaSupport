@@ -207,15 +207,14 @@ The profile page displays the transaction history with links to Stellar Expert.
 
 **What happens:**
 
-1. Profile page fetches transactions from `GET /profiles/:username/transactions`
+1. `profile-tabs.tsx` fetches transactions via an inline `fetch()` to `GET /profiles/:username/transactions`
 2. Backend queries `SupportTransaction` records for the profile's wallet address
 3. Frontend renders transaction list with amount, asset, message, and timestamp
 4. Each transaction links to Stellar Expert using the transaction hash
 
 **Key files:**
 
-- `frontend/src/app/profile/[username]/page.tsx` — Fetches transactions via `getTransactions()`
-- `frontend/src/components/profile-tabs.tsx` — Transaction history display
+- `frontend/src/components/profile-tabs.tsx` — Fetches transactions via inline `fetch()` and displays the transaction history
 - `backend/src/app.ts` — `GET /profiles/:username/transactions` endpoint
 
 **Stellar Expert link format:**
