@@ -136,9 +136,13 @@ const contractId =
   "";
 const sorobanRpcUrl =
   process.env.SOROBAN_RPC_URL ?? "https://soroban-testnet.stellar.org";
-const indexerStartLedger = process.env.INDEXER_START_LEDGER
+const rawStartLedger = process.env.INDEXER_START_LEDGER
   ? Number(process.env.INDEXER_START_LEDGER)
   : undefined;
+const indexerStartLedger =
+  rawStartLedger !== undefined && Number.isFinite(rawStartLedger)
+    ? rawStartLedger
+    : undefined;
 const rawMaxPages = process.env.INDEXER_MAX_PAGES_PER_TICK
   ? Number(process.env.INDEXER_MAX_PAGES_PER_TICK)
   : undefined;
@@ -166,6 +170,13 @@ let shuttingDown = false;
 await connectRedis();
 
 const server = app.listen(port, () => {
+  if (shuttingDown) {
+    server.close((err) => {
+      if (err) logger.error({ err }, "HTTP server failed to close during shutdown");
+    });
+    return;
+  }
+
   logger.info({ port }, `NovaSupport backend listening on http://localhost:${port}`);
 
   // Start the recurring drip scheduler if enabled
@@ -217,12 +228,14 @@ async function shutdown(signal: NodeJS.Signals): Promise<void> {
       Promise.resolve().then(() => stopBadgeSweepScheduler()),
     ]);
 
-    await new Promise<void>((resolve, reject) => {
-      server.close((err) => {
-        if (err) reject(err);
-        else resolve();
+    if (server.listening) {
+      await new Promise<void>((resolve, reject) => {
+        server.close((err) => {
+          if (err) reject(err);
+          else resolve();
+        });
       });
-    });
+    }
 
     await prisma.$disconnect();
     await disconnectRedis();
