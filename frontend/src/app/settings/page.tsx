@@ -12,6 +12,7 @@ export default function SettingsPage() {
   const router = useRouter();
   const [username, setUsername] = useState<string | null>(null);
   const [emailVerified, setEmailVerified] = useState<boolean | null>(null);
+  const [profileError, setProfileError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [resending, setResending] = useState(false);
   const [deleteStep, setDeleteStep] = useState(0);
@@ -48,6 +49,13 @@ export default function SettingsPage() {
         if (profileRes.ok) {
           const data = await profileRes.json();
           setEmailVerified(Boolean(data.emailVerified));
+          setProfileError(false);
+        } else {
+          setProfileError(true);
+          setToast({
+            message: "Failed to load email verification status",
+            type: "error",
+          });
         }
       } catch {
         router.push("/");
@@ -145,11 +153,21 @@ export default function SettingsPage() {
           </h2>
           <div className="flex items-center justify-between">
             <span
-              className={`text-sm ${emailVerified ? "text-mint" : "text-amber-400"}`}
+              className={`text-sm ${
+                profileError || emailVerified === null
+                  ? "text-red-400"
+                  : emailVerified
+                    ? "text-mint"
+                    : "text-amber-400"
+              }`}
             >
-              {emailVerified ? "Verified" : "Not verified"}
+              {profileError || emailVerified === null
+                ? "Unable to check verification status"
+                : emailVerified
+                  ? "Verified"
+                  : "Not verified"}
             </span>
-            {!emailVerified && (
+            {emailVerified === false && !profileError && (
               <button
                 onClick={handleResendVerification}
                 disabled={resending}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { Check } from "lucide-react";
 import { apiFetch } from "@/lib/api-client";
 import { API_BASE_URL } from "@/lib/config";
@@ -22,7 +22,8 @@ export function NotificationPreferences({ username }: Props) {
     weeklyDigest: false,
   });
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState<string | null>(null);
+  const [savingKeys, setSavingKeys] = useState<Partial<Record<keyof Prefs, boolean>>>({});
+  const toggleRequestIdsRef = useRef<Partial<Record<keyof Prefs, number>>>({});
   const [saved, setSaved] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
   const [emailVerified, setEmailVerified] = useState<boolean | null>(null);
@@ -35,12 +36,12 @@ export function NotificationPreferences({ username }: Props) {
       apiFetch(`${API_BASE_URL}/profiles/${username}/notification-preferences`),
       apiFetch(`${API_BASE_URL}/profiles/${username}`),
     ])
-      .then(([prefsRes, profileRes]) =>
-        Promise.all([
-          prefsRes.ok ? prefsRes.json() : null,
-          profileRes.ok ? profileRes.json() : null,
-        ]),
-      )
+      .then(([prefsRes, profileRes]) => {
+        if (!prefsRes.ok || !profileRes.ok) {
+          throw new Error("Failed to load notification preferences");
+        }
+        return Promise.all([prefsRes.json(), profileRes.json()]);
+      })
       .then(([prefsData, profileData]) => {
         if (cancelled) return;
         if (prefsData) setPrefs(prefsData);
@@ -60,9 +61,14 @@ export function NotificationPreferences({ username }: Props) {
 
   const handleToggle = useCallback(
     async (key: keyof Prefs) => {
-      const newValue = !prefs[key];
+      const requestId = (toggleRequestIdsRef.current[key] ?? 0) + 1;
+      toggleRequestIdsRef.current[key] = requestId;
+      const isLatest = () => toggleRequestIdsRef.current[key] === requestId;
+
+      const previousValue = prefs[key];
+      const newValue = !previousValue;
       setPrefs((prev) => ({ ...prev, [key]: newValue }));
-      setSaving(key);
+      setSavingKeys((prev) => ({ ...prev, [key]: true }));
       setError(null);
 
       try {
@@ -80,16 +86,21 @@ export function NotificationPreferences({ username }: Props) {
           throw new Error(data.error ?? "Failed to save preference");
         }
 
+        if (!isLatest()) return;
+
         setSaved((prev) => ({ ...prev, [key]: true }));
         setTimeout(
           () => setSaved((prev) => ({ ...prev, [key]: false })),
           2000,
         );
       } catch (err: unknown) {
-        setPrefs((prev) => ({ ...prev, [key]: !newValue }));
+        if (!isLatest()) return;
+        setPrefs((prev) => ({ ...prev, [key]: previousValue }));
         setError(err instanceof Error ? err.message : "Something went wrong");
       } finally {
-        setSaving(null);
+        if (isLatest()) {
+          setSavingKeys((prev) => ({ ...prev, [key]: false }));
+        }
       }
     },
     [prefs, username],
@@ -135,7 +146,7 @@ export function NotificationPreferences({ username }: Props) {
           label="New support received"
           description="Get an email when someone sends you support."
           checked={prefs.notifyOnSupport}
-          saving={saving === "notifyOnSupport"}
+          saving={!!savingKeys.notifyOnSupport}
           saved={!!saved.notifyOnSupport}
           onToggle={() => handleToggle("notifyOnSupport")}
           toggleClass={toggleClass}
@@ -145,7 +156,7 @@ export function NotificationPreferences({ username }: Props) {
           label="Milestone reached"
           description="Notify me when one of my funding goals is reached."
           checked={prefs.notifyOnMilestone}
-          saving={saving === "notifyOnMilestone"}
+          saving={!!savingKeys.notifyOnMilestone}
           saved={!!saved.notifyOnMilestone}
           onToggle={() => handleToggle("notifyOnMilestone")}
           toggleClass={toggleClass}
@@ -155,7 +166,7 @@ export function NotificationPreferences({ username }: Props) {
           label="Weekly digest"
           description="Send me a weekly summary of my support activity."
           checked={prefs.weeklyDigest}
-          saving={saving === "weeklyDigest"}
+          saving={!!savingKeys.weeklyDigest}
           saved={!!saved.weeklyDigest}
           onToggle={() => handleToggle("weeklyDigest")}
           toggleClass={toggleClass}
