@@ -10,6 +10,16 @@ export function escapeHtml(s: string): string {
     .replace(/'/g, "&#x27;");
 }
 
+/**
+ * Strip CR and LF characters from a value before interpolating it into an
+ * email subject line. SMTP header injection requires a bare CR or LF to
+ * introduce a new header; removing them prevents a user-supplied
+ * milestoneName or assetCode from breaking out of the Subject field (#1613).
+ */
+export function sanitizeSubject(s: string): string {
+  return s.replace(/[\r\n]/g, " ");
+}
+
 interface SendSupportReceivedEmailParams {
   to: string;
   fromAddress: string;
@@ -27,7 +37,7 @@ export async function sendSupportReceivedEmail({
   message,
   txHash,
 }: SendSupportReceivedEmailParams): Promise<void> {
-  const subject = `You received ${amount} ${assetCode} on NovaSupport`;
+  const subject = sanitizeSubject(`You received ${amount} ${assetCode} on NovaSupport`);
 
   const truncatedAddress = fromAddress.length > 8
     ? `${fromAddress.slice(0, 4)}...${fromAddress.slice(-4)}`
@@ -65,7 +75,7 @@ export async function sendMilestoneReachedEmail({
   targetAmount,
   assetCode,
 }: SendMilestoneReachedEmailParams): Promise<void> {
-  const subject = `Milestone reached: ${milestoneName}`;
+  const subject = sanitizeSubject(`Milestone reached: ${milestoneName}`);
 
   const html = `
     <h2>Congratulations! You've reached a milestone! 🎉</h2>

@@ -41,6 +41,13 @@ export interface RpcEventPage {
    * the last one available.
    */
   nextPagingToken: string | null;
+  /**
+   * The latest ledger sequence number known to the RPC node at the time of
+   * the response. Used to advance the `lastLedger` watermark on idle-tick
+   * writes so that health/lag monitors see accurate progress even during
+   * stretches where no events are emitted (#1612).
+   */
+  latestLedger?: number;
 }
 
 /**
@@ -161,7 +168,7 @@ export class EventIndexer {
       // reported one (some RPC providers return a cursor on empty pages so
       // we don't re-scan the same range every tick).
       if (page.nextPagingToken) {
-        await this.writeCursor(page.nextPagingToken, cursor);
+        await this.writeCursor(page.nextPagingToken, page.latestLedger);
       }
       return { ingested: 0, nextCursor: page.nextPagingToken };
     }
@@ -305,7 +312,7 @@ export class EventIndexer {
     return row?.lastPagingToken ?? "";
   }
 
-  private async writeCursor(token: string, _previous: string): Promise<void> {
+  private async writeCursor(token: string, ledger?: number): Promise<void> {
     await this.prisma.indexerCursor.upsert({
       where: {
         network_contractId: {
@@ -317,9 +324,15 @@ export class EventIndexer {
         network: this.network,
         contractId: this.contractId,
         lastPagingToken: token,
-        lastLedger: 0,
+        lastLedger: ledger ?? 0,
       },
-      update: { lastPagingToken: token },
+      update: {
+        lastPagingToken: token,
+        // Only advance lastLedger when the RPC node told us the current tip;
+        // skip the update when no ledger is available to avoid regressing the
+        // watermark (#1612).
+        ...(ledger !== undefined ? { lastLedger: ledger } : {}),
+      },
     });
   }
 
