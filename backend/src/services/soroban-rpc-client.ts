@@ -114,9 +114,9 @@ function decodeSupportEvent(event: RpcEvent): SupportEventRecord | null {
     amount: String(nativeObj.amount ?? "0"),
     assetCode: String(nativeObj.asset_code ?? nativeObj.assetCode ?? ""),
     assetIssuer:
-      nativeObj.asset_issuer != null
+      nativeObj.asset_issuer != null && String(nativeObj.asset_issuer) !== ""
         ? String(nativeObj.asset_issuer)
-        : nativeObj.assetIssuer != null
+        : nativeObj.assetIssuer != null && String(nativeObj.assetIssuer) !== ""
           ? String(nativeObj.assetIssuer)
           : null,
     recipientAddress: asAddress(recipient),

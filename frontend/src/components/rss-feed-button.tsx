@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useCallback } from "react";
-import { Rss, Check } from "lucide-react";
+import { Rss, Check, X } from "lucide-react";
 import { API_BASE_URL } from "@/lib/config";
 
 type RSSFeedButtonProps = {
@@ -10,20 +10,29 @@ type RSSFeedButtonProps = {
 
 export function RSSFeedButton({ username }: RSSFeedButtonProps) {
   const [showToast, setShowToast] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
 
   const feedUrl = `${API_BASE_URL}/v1/profiles/${username}/feed.xml`;
 
   const handleClick = useCallback(async () => {
+    let copied = false;
     try {
       await navigator.clipboard.writeText(feedUrl);
+      copied = true;
     } catch {
       const textarea = document.createElement("textarea");
       textarea.value = feedUrl;
       document.body.appendChild(textarea);
       textarea.select();
-      document.execCommand("copy");
-      document.body.removeChild(textarea);
+      try {
+        copied = document.execCommand("copy");
+      } catch {
+        copied = false;
+      } finally {
+        document.body.removeChild(textarea);
+      }
     }
+    setCopyFailed(!copied);
     setShowToast(true);
     setTimeout(() => setShowToast(false), 2000);
   }, [feedUrl]);
@@ -47,10 +56,17 @@ export function RSSFeedButton({ username }: RSSFeedButtonProps) {
           aria-atomic="true"
           className="absolute left-1/2 top-full z-50 mt-2 -translate-x-1/2 whitespace-nowrap rounded-lg border border-white/10 bg-[#0A0A0B] px-3 py-2 shadow-2xl sm:left-0 sm:translate-x-0"
         >
-          <div className="flex items-center gap-1.5 text-xs text-mint">
-            <Check size={12} />
-            RSS feed URL copied
-          </div>
+          {copyFailed ? (
+            <div className="flex items-center gap-1.5 text-xs text-red-400">
+              <X size={12} />
+              Couldn&apos;t copy RSS feed URL
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5 text-xs text-mint">
+              <Check size={12} />
+              RSS feed URL copied
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -3010,6 +3010,10 @@ All errors return JSON with an \`error\` field and optional \`code\`:
           if (isNaN(dateEnd.getTime())) {
             return sendError(res, 400, "Invalid endDate format", "INVALID_END_DATE");
           }
+          // Date-only values parse to midnight UTC; make the whole day inclusive.
+          if (/^\d{4}-\d{2}-\d{2}$/.test((endDate as string).trim())) {
+            dateEnd.setUTCHours(23, 59, 59, 999);
+          }
         }
       }
 
