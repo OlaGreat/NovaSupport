@@ -8,7 +8,7 @@ import { ErrorBoundary } from "@/components/error-boundary";
 import { API_BASE_URL } from "@/lib/config";
 import { apiFetch } from "@/lib/api-client";
 import { getStoredWalletAddress } from "@/lib/wallet-adapters";
-import { getDominantAssetCode, type AssetAmount } from "@/lib/assets";
+import { type AssetAmount } from "@/lib/assets";
 import {
   AreaChart,
   Area,
@@ -277,6 +277,8 @@ export default function DashboardPage() {
   });
 
   useEffect(() => {
+    let cancelled = false;
+
     async function fetchData() {
       try {
         const [analyticsRes, profileRes, assetsRes] = await Promise.all([
@@ -292,27 +294,33 @@ export default function DashboardPage() {
           string,
           unknown
         >;
-        setData(normalizeAnalyticsResponse(json));
-        setSettings({
-          walletAddress: toString(profileJson.walletAddress),
-          email: toString(profileJson.email, "") || null,
-          emailVerified: toBool(profileJson.emailVerified, false),
-          notifyOnSupport: toBool(profileJson.notifyOnSupport, true),
-        });
+        if (!cancelled) {
+          setData(normalizeAnalyticsResponse(json));
+          setSettings({
+            walletAddress: toString(profileJson.walletAddress),
+            email: toString(profileJson.email, "") || null,
+            emailVerified: toBool(profileJson.emailVerified, false),
+            notifyOnSupport: toBool(profileJson.notifyOnSupport, true),
+          });
+        }
 
         if (assetsRes.ok) {
           const assetsJson = (await assetsRes.json()) as {
             breakdown: AssetAmount[];
           };
-          setAssetBreakdown(assetsJson.breakdown ?? []);
+          if (!cancelled) setAssetBreakdown(assetsJson.breakdown ?? []);
         }
       } catch (err: any) {
-        setError(err.message);
+        if (!cancelled) setError(err.message);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     }
     fetchData();
+
+    return () => {
+      cancelled = true;
+    };
   }, [username]);
 
   useEffect(() => {
@@ -406,12 +414,48 @@ export default function DashboardPage() {
           currRes.json(),
           prevRes.json(),
         ])) as [
-          { data?: Array<{ amount: string; count: number }> },
-          { data?: Array<{ amount: string; count: number }> },
+          {
+            data?: Array<{
+              amount: string;
+              count: number;
+              assetCode?: string;
+              asset_code?: string;
+              asset?: string;
+            }>;
+          },
+          {
+            data?: Array<{
+              amount: string;
+              count: number;
+              assetCode?: string;
+              asset_code?: string;
+              asset?: string;
+            }>;
+          },
         ];
 
+        type TimeseriesRow = {
+          amount: string;
+          count: number;
+          assetCode?: string;
+          asset_code?: string;
+          asset?: string;
+        };
+
+        const assetCodeOf = (d: TimeseriesRow) =>
+          d.assetCode ?? d.asset_code ?? d.asset ?? "XLM";
+
+        const sumAmountByAsset = (arr: TimeseriesRow[]) => {
+          const byAsset = new Map<string, number>();
+          for (const d of arr) {
+            const code = assetCodeOf(d);
+            byAsset.set(code, (byAsset.get(code) ?? 0) + Number(d.amount));
+          }
+          return byAsset;
+        };
+
         const sum = (
-          arr: Array<{ amount: string; count: number }>,
+          arr: TimeseriesRow[],
           key: "amount" | "count",
         ) =>
           arr.reduce(
@@ -419,8 +463,20 @@ export default function DashboardPage() {
             0,
           );
 
-        const currAmount = sum(currJson.data ?? [], "amount");
-        const prevAmount = sum(prevJson.data ?? [], "amount");
+        // Restrict the amount trend to a single asset so different Stellar
+        // assets are never added together (#1661).
+        const currByAsset = sumAmountByAsset(currJson.data ?? []);
+        const prevByAsset = sumAmountByAsset(prevJson.data ?? []);
+        let trendAsset = "XLM";
+        let trendAssetTotal = -1;
+        for (const [code, total] of currByAsset) {
+          if (total > trendAssetTotal) {
+            trendAsset = code;
+            trendAssetTotal = total;
+          }
+        }
+        const currAmount = currByAsset.get(trendAsset) ?? 0;
+        const prevAmount = prevByAsset.get(trendAsset) ?? 0;
         const currCount = sum(currJson.data ?? [], "count");
         const prevCount = sum(prevJson.data ?? [], "count");
 
@@ -442,7 +498,10 @@ export default function DashboardPage() {
         const countTrend = formatTrend(currCount, prevCount);
 
         setTrends({
-          totalRaised: raisedTrend.label,
+          totalRaised:
+            raisedTrend.label === "No change"
+              ? raisedTrend.label
+              : `${raisedTrend.label} ${trendAsset}`,
           totalRaisedPositive: raisedTrend.positive,
           txCount: countTrend.label,
           txCountPositive: countTrend.positive,
@@ -459,6 +518,9 @@ export default function DashboardPage() {
     connectedWallet &&
     settings.walletAddress === connectedWallet,
   );
+  const dominantAssetEntry = assetBreakdown.length
+    ? assetBreakdown.reduce((max, a) => (a.amount > max.amount ? a : max))
+    : null;
   const isChartEmpty =
     chartData.length === 0 || chartData.every((point) => point.amount === 0);
 
@@ -697,10 +759,14 @@ export default function DashboardPage() {
 
           {/* Summary Cards */}
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {/* #820: use dominant asset code instead of hardcoding XLM */}
+            {/* Pair the number and asset code from the same asset-breakdown entry */}
             <StatCard
               title="Total Raised"
-              value={`${data.summary.totalRaised.toLocaleString()} ${getDominantAssetCode(assetBreakdown)}`}
+              value={
+                dominantAssetEntry
+                  ? `${dominantAssetEntry.amount.toLocaleString()} ${dominantAssetEntry.assetCode}`
+                  : data.summary.totalRaised.toLocaleString()
+              }
               icon={<Wallet className="text-mint" />}
               trend={trends.totalRaised}
               positive={trends.totalRaisedPositive}
@@ -714,7 +780,11 @@ export default function DashboardPage() {
             />
             <StatCard
               title="Avg. Support"
-              value={`${data.summary.avgContribution.toLocaleString()} ${getDominantAssetCode(assetBreakdown)}`}
+              value={
+                assetBreakdown.length === 1
+                  ? `${data.summary.avgContribution.toLocaleString()} ${assetBreakdown[0].assetCode}`
+                  : data.summary.avgContribution.toLocaleString()
+              }
               icon={<TrendingUp className="text-gold" />}
               trend="—"
               positive={true}

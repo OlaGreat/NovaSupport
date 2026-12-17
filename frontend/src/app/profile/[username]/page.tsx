@@ -201,7 +201,7 @@ export default async function ProfilePage({ params }: PageProps) {
     ? (() => {
         const target = parseFloat(activeMilestone.targetAmount);
         const current = parseFloat(activeMilestone.currentAmount);
-        return target > 0
+        return Number.isFinite(target) && Number.isFinite(current) && target > 0
           ? Math.min(100, Math.round((current / target) * 100))
           : null;
       })()
