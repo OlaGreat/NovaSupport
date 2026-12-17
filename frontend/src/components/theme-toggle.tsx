@@ -2,32 +2,74 @@
 
 import { useEffect, useState } from "react";
 
+type Theme = "light" | "dark";
+
+const THEME_STORAGE_KEY = "theme";
+const DARK_QUERY = "(prefers-color-scheme: dark)";
+
+function readStoredTheme(): Theme | null {
+  const stored = localStorage.getItem(THEME_STORAGE_KEY);
+  return stored === "light" || stored === "dark" ? stored : null;
+}
+
+function applyThemeClass(theme: Theme) {
+  document.documentElement.classList.toggle("dark", theme === "dark");
+}
+
 export function ThemeToggle() {
-  const [theme, setTheme] = useState<"light" | "dark">("light");
+  const [theme, setTheme] = useState<Theme>("light");
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     setMounted(true);
-    // Check localStorage first, then system preference
-    const stored = localStorage.getItem("theme") as "light" | "dark" | null;
-    if (stored) {
-      setTheme(stored);
-      document.documentElement.classList.toggle("dark", stored === "dark");
-    } else {
-      const prefersDark = window.matchMedia(
-        "(prefers-color-scheme: dark)",
-      ).matches;
-      const systemTheme = prefersDark ? "dark" : "light";
-      setTheme(systemTheme);
-      document.documentElement.classList.toggle("dark", prefersDark);
+    const media = window.matchMedia(DARK_QUERY);
+    const systemTheme = (): Theme => (media.matches ? "dark" : "light");
+
+    function sync(next: Theme) {
+      setTheme(next);
+      applyThemeClass(next);
     }
+
+    // An explicit choice in localStorage wins; otherwise follow the OS.
+    sync(readStoredTheme() ?? systemTheme());
+
+    // #1646: follow live OS theme changes, but only while the user has not
+    // picked a theme explicitly.
+    function handleSystemChange() {
+      if (readStoredTheme() === null) sync(systemTheme());
+    }
+
+    // #1646: mirror a toggle made in another tab. `storage` only fires in the
+    // other tabs, never in the one that wrote the value. A cleared key (or
+    // localStorage.clear()) falls back to the OS preference.
+    function handleStorage(event: StorageEvent) {
+      if (event.key !== null && event.key !== THEME_STORAGE_KEY) return;
+      sync(readStoredTheme() ?? systemTheme());
+    }
+
+    // Safari < 14 only supports the deprecated addListener API.
+    if (typeof media.addEventListener === "function") {
+      media.addEventListener("change", handleSystemChange);
+    } else {
+      media.addListener(handleSystemChange);
+    }
+    window.addEventListener("storage", handleStorage);
+
+    return () => {
+      if (typeof media.removeEventListener === "function") {
+        media.removeEventListener("change", handleSystemChange);
+      } else {
+        media.removeListener(handleSystemChange);
+      }
+      window.removeEventListener("storage", handleStorage);
+    };
   }, []);
 
   const toggleTheme = () => {
-    const newTheme = theme === "light" ? "dark" : "light";
+    const newTheme: Theme = theme === "light" ? "dark" : "light";
     setTheme(newTheme);
-    localStorage.setItem("theme", newTheme);
-    document.documentElement.classList.toggle("dark", newTheme === "dark");
+    localStorage.setItem(THEME_STORAGE_KEY, newTheme);
+    applyThemeClass(newTheme);
   };
 
   // Prevent hydration mismatch
