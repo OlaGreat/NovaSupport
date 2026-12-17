@@ -14,9 +14,9 @@ const PROFILES = {
 };
 
 test.beforeEach(async ({ page }) => {
-  // Frontend CI runs without a backend, so serve the profile list from a
-  // fixture. This keeps the walkthrough deterministic rather than depending
-  // on whatever data a live API happens to hold.
+  // Frontend CI runs without a backend. The home page fetches profiles during
+  // SSR (not interceptable by page.route), so mock the client-side explore
+  // fetch instead and verify that rendered creator list deterministically.
   await page.route("**/profiles*", async (route) => {
     await route.fulfill({
       status: 200,
@@ -26,7 +26,7 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test("home page loads and renders the creator list", async ({ page }) => {
+test("explore creators page renders the mocked creator list", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("h1")).toBeVisible();
 
