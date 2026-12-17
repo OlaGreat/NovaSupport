@@ -37,6 +37,7 @@ Error codes are organized into ranges by category:
 | 200  | `ContractPaused`         | Contract is currently paused          |
 | 201  | `ContractNotInitialized` | Contract has not been initialized     |
 | 202  | `AlreadyInitialized`     | Contract has already been initialized |
+| 203  | `NoPendingAdmin`         | No pending administrator proposal exists |
 
 ### Balance and Transfer Errors (300-399)
 
@@ -93,6 +94,7 @@ match client.support(&supporter, &recipient, &asset, &amount, &code, &message) {
 3. **Admin Operation Errors**:
    - `ContractNotInitialized` (201): Operations before initialization
    - `AlreadyInitialized` (202): Trying to initialize twice
+   - `NoPendingAdmin` (203): `accept_admin()` called before an administrator is proposed
 
 > **Note:** Admin operations like `pause()` and `unpause()` use
 > `admin.require_auth()` which traps on authorization failure rather than

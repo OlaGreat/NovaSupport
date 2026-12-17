@@ -5,7 +5,7 @@ This document provides practical cURL and JavaScript examples for all NovaSuppor
 ## Base URL
 
 ```
-http://localhost:4000
+http://localhost:4001
 ```
 
 ## Authentication
@@ -16,7 +16,7 @@ Most write operations require a JWT token obtained through the authentication fl
 
 **cURL:**
 ```bash
-curl -X POST http://localhost:4000/auth/challenge \
+curl -X POST http://localhost:4001/auth/challenge \
   -H "Content-Type: application/json" \
   -d '{
     "walletAddress": "GBZXN7PIRZGNMHGA7MUUUF4GWPY5AYPV6LY4UV2GL6VJGIQRXFDNMADI"
@@ -25,7 +25,7 @@ curl -X POST http://localhost:4000/auth/challenge \
 
 **JavaScript:**
 ```javascript
-const response = await fetch('http://localhost:4000/auth/challenge', {
+const response = await fetch('http://localhost:4001/auth/challenge', {
   method: 'POST',
   headers: {
     'Content-Type': 'application/json',
@@ -44,7 +44,7 @@ console.log(data);
 
 **cURL:**
 ```bash
-curl -X POST http://localhost:4000/auth/verify \
+curl -X POST http://localhost:4001/auth/verify \
   -H "Content-Type: application/json" \
   -d '{
     "walletAddress": "GBZXN7PIRZGNMHGA7MUUUF4GWPY5AYPV6LY4UV2GL6VJGIQRXFDNMADI",
@@ -54,7 +54,7 @@ curl -X POST http://localhost:4000/auth/verify \
 
 **JavaScript:**
 ```javascript
-const response = await fetch('http://localhost:4000/auth/verify', {
+const response = await fetch('http://localhost:4001/auth/verify', {
   method: 'POST',
   headers: {
     'Content-Type': 'application/json',
@@ -76,7 +76,7 @@ console.log(data);
 
 **cURL:**
 ```bash
-curl "http://localhost:4000/profiles?limit=20&offset=0&sort=newest&asset=XLM"
+curl "http://localhost:4001/profiles?limit=20&offset=0&sort=newest&asset=XLM"
 ```
 
 **JavaScript:**
@@ -88,7 +88,7 @@ const params = new URLSearchParams({
   asset: 'XLM'
 });
 
-const response = await fetch(`http://localhost:4000/profiles?${params}`);
+const response = await fetch(`http://localhost:4001/profiles?${params}`);
 const data = await response.json();
 console.log(data);
 // { profiles: [...], total: 42, limit: 20, offset: 0 }
@@ -98,13 +98,13 @@ console.log(data);
 
 **cURL:**
 ```bash
-curl http://localhost:4000/profiles/johndoe
+curl http://localhost:4001/profiles/johndoe
 ```
 
 **JavaScript:**
 ```javascript
 const username = 'johndoe';
-const response = await fetch(`http://localhost:4000/profiles/${username}`);
+const response = await fetch(`http://localhost:4001/profiles/${username}`);
 const profile = await response.json();
 console.log(profile);
 // { id: "...", username: "johndoe", displayName: "John Doe", ... }
@@ -114,7 +114,7 @@ console.log(profile);
 
 **cURL:**
 ```bash
-curl -X POST http://localhost:4000/profiles \
+curl -X POST http://localhost:4001/profiles \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer YOUR_JWT_TOKEN" \
   -d '{
@@ -135,7 +135,7 @@ curl -X POST http://localhost:4000/profiles \
 
 **JavaScript:**
 ```javascript
-const response = await fetch('http://localhost:4000/profiles', {
+const response = await fetch('http://localhost:4001/profiles', {
   method: 'POST',
   headers: {
     'Content-Type': 'application/json',
@@ -165,7 +165,7 @@ console.log(profile);
 
 **cURL:**
 ```bash
-curl -X PATCH http://localhost:4000/profiles/johndoe \
+curl -X PATCH http://localhost:4001/profiles/johndoe \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer YOUR_JWT_TOKEN" \
   -d '{
@@ -177,7 +177,7 @@ curl -X PATCH http://localhost:4000/profiles/johndoe \
 
 **JavaScript:**
 ```javascript
-const response = await fetch('http://localhost:4000/profiles/johndoe', {
+const response = await fetch('http://localhost:4001/profiles/johndoe', {
   method: 'PATCH',
   headers: {
     'Content-Type': 'application/json',
@@ -198,13 +198,13 @@ console.log(updated);
 
 **cURL:**
 ```bash
-curl "http://localhost:4000/profiles/search?q=john"
+curl "http://localhost:4001/profiles/search?q=john"
 ```
 
 **JavaScript:**
 ```javascript
 const query = 'john';
-const response = await fetch(`http://localhost:4000/profiles/search?q=${encodeURIComponent(query)}`);
+const response = await fetch(`http://localhost:4001/profiles/search?q=${encodeURIComponent(query)}`);
 const results = await response.json();
 console.log(results);
 // [{ username: "johndoe", displayName: "John Doe", ... }]
@@ -214,12 +214,12 @@ console.log(results);
 
 **cURL:**
 ```bash
-curl http://localhost:4000/profiles/johndoe/stats
+curl http://localhost:4001/profiles/johndoe/stats
 ```
 
 **JavaScript:**
 ```javascript
-const response = await fetch('http://localhost:4000/profiles/johndoe/stats');
+const response = await fetch('http://localhost:4001/profiles/johndoe/stats');
 const stats = await response.json();
 console.log(stats);
 // { totalTransactions: 42, uniqueSupporters: 15, totalByAsset: [...] }
@@ -229,7 +229,7 @@ console.log(stats);
 
 **cURL:**
 ```bash
-curl -X PATCH http://localhost:4000/profiles/johndoe/assets \
+curl -X PATCH http://localhost:4001/profiles/johndoe/assets \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer YOUR_JWT_TOKEN" \
   -d '{
@@ -242,7 +242,7 @@ curl -X PATCH http://localhost:4000/profiles/johndoe/assets \
 
 **JavaScript:**
 ```javascript
-const response = await fetch('http://localhost:4000/profiles/johndoe/assets', {
+const response = await fetch('http://localhost:4001/profiles/johndoe/assets', {
   method: 'PATCH',
   headers: {
     'Content-Type': 'application/json',
@@ -264,7 +264,7 @@ console.log(updated);
 
 **cURL:**
 ```bash
-curl -X POST http://localhost:4000/profiles/johndoe/avatar \
+curl -X POST http://localhost:4001/profiles/johndoe/avatar \
   -H "Authorization: Bearer YOUR_JWT_TOKEN" \
   -F "avatar=@/path/to/image.jpg"
 ```
@@ -275,7 +275,7 @@ const formData = new FormData();
 const fileInput = document.querySelector('input[type="file"]');
 formData.append('avatar', fileInput.files[0]);
 
-const response = await fetch('http://localhost:4000/profiles/johndoe/avatar', {
+const response = await fetch('http://localhost:4001/profiles/johndoe/avatar', {
   method: 'POST',
   headers: {
     'Authorization': 'Bearer YOUR_JWT_TOKEN'
@@ -293,7 +293,7 @@ console.log(updated);
 
 **cURL:**
 ```bash
-curl "http://localhost:4000/profiles/johndoe/transactions?limit=20&offset=0"
+curl "http://localhost:4001/profiles/johndoe/transactions?limit=20&offset=0"
 ```
 
 **JavaScript:**
@@ -303,7 +303,7 @@ const params = new URLSearchParams({
   offset: '0'
 });
 
-const response = await fetch(`http://localhost:4000/profiles/johndoe/transactions?${params}`);
+const response = await fetch(`http://localhost:4001/profiles/johndoe/transactions?${params}`);
 const data = await response.json();
 console.log(data);
 // { transactions: [...], total: 42, limit: 20, offset: 0 }
@@ -313,7 +313,7 @@ console.log(data);
 
 **cURL:**
 ```bash
-curl -X POST http://localhost:4000/support-transactions \
+curl -X POST http://localhost:4001/support-transactions \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer YOUR_JWT_TOKEN" \
   -d '{
@@ -331,7 +331,7 @@ curl -X POST http://localhost:4000/support-transactions \
 
 **JavaScript:**
 ```javascript
-const response = await fetch('http://localhost:4000/support-transactions', {
+const response = await fetch('http://localhost:4001/support-transactions', {
   method: 'POST',
   headers: {
     'Content-Type': 'application/json',
@@ -360,7 +360,7 @@ console.log(transaction);
 
 **cURL:**
 ```bash
-curl "http://localhost:4000/profiles/johndoe/leaderboard?limit=10&offset=0&sort=total_amount"
+curl "http://localhost:4001/profiles/johndoe/leaderboard?limit=10&offset=0&sort=total_amount"
 ```
 
 **JavaScript:**
@@ -371,7 +371,7 @@ const params = new URLSearchParams({
   sort: 'total_amount'
 });
 
-const response = await fetch(`http://localhost:4000/profiles/johndoe/leaderboard?${params}`);
+const response = await fetch(`http://localhost:4001/profiles/johndoe/leaderboard?${params}`);
 const data = await response.json();
 console.log(data);
 // { leaderboard: [...], total: 15, limit: 10, offset: 0, sort: "total_amount" }
@@ -383,7 +383,7 @@ console.log(data);
 
 **cURL:**
 ```bash
-curl -X POST http://localhost:4000/profiles/johndoe/milestones \
+curl -X POST http://localhost:4001/profiles/johndoe/milestones \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer YOUR_JWT_TOKEN" \
   -d '{
@@ -396,7 +396,7 @@ curl -X POST http://localhost:4000/profiles/johndoe/milestones \
 
 **JavaScript:**
 ```javascript
-const response = await fetch('http://localhost:4000/profiles/johndoe/milestones', {
+const response = await fetch('http://localhost:4001/profiles/johndoe/milestones', {
   method: 'POST',
   headers: {
     'Content-Type': 'application/json',
@@ -418,12 +418,12 @@ console.log(milestone);
 
 **cURL:**
 ```bash
-curl http://localhost:4000/profiles/johndoe/milestones
+curl http://localhost:4001/profiles/johndoe/milestones
 ```
 
 **JavaScript:**
 ```javascript
-const response = await fetch('http://localhost:4000/profiles/johndoe/milestones');
+const response = await fetch('http://localhost:4001/profiles/johndoe/milestones');
 const data = await response.json();
 console.log(data);
 // { milestones: [...] }
@@ -435,7 +435,7 @@ console.log(data);
 
 **cURL:**
 ```bash
-curl -X POST http://localhost:4000/profiles/johndoe/webhooks \
+curl -X POST http://localhost:4001/profiles/johndoe/webhooks \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer YOUR_JWT_TOKEN" \
   -d '{
@@ -445,7 +445,7 @@ curl -X POST http://localhost:4000/profiles/johndoe/webhooks \
 
 **JavaScript:**
 ```javascript
-const response = await fetch('http://localhost:4000/profiles/johndoe/webhooks', {
+const response = await fetch('http://localhost:4001/profiles/johndoe/webhooks', {
   method: 'POST',
   headers: {
     'Content-Type': 'application/json',
@@ -465,13 +465,13 @@ console.log(webhook);
 
 **cURL:**
 ```bash
-curl http://localhost:4000/profiles/johndoe/webhooks \
+curl http://localhost:4001/profiles/johndoe/webhooks \
   -H "Authorization: Bearer YOUR_JWT_TOKEN"
 ```
 
 **JavaScript:**
 ```javascript
-const response = await fetch('http://localhost:4000/profiles/johndoe/webhooks', {
+const response = await fetch('http://localhost:4001/profiles/johndoe/webhooks', {
   headers: {
     'Authorization': 'Bearer YOUR_JWT_TOKEN'
   }
@@ -486,14 +486,14 @@ console.log(webhooks);
 
 **cURL:**
 ```bash
-curl -X DELETE http://localhost:4000/profiles/johndoe/webhooks/webhook-id-123 \
+curl -X DELETE http://localhost:4001/profiles/johndoe/webhooks/webhook-id-123 \
   -H "Authorization: Bearer YOUR_JWT_TOKEN"
 ```
 
 **JavaScript:**
 ```javascript
 const webhookId = 'webhook-id-123';
-const response = await fetch(`http://localhost:4000/profiles/johndoe/webhooks/${webhookId}`, {
+const response = await fetch(`http://localhost:4001/profiles/johndoe/webhooks/${webhookId}`, {
   method: 'DELETE',
   headers: {
     'Authorization': 'Bearer YOUR_JWT_TOKEN'
@@ -510,7 +510,7 @@ console.log(response.status);
 
 **cURL:**
 ```bash
-curl "http://localhost:4000/analytics/johndoe?limit=10&offset=0"
+curl "http://localhost:4001/analytics/johndoe?limit=10&offset=0"
 ```
 
 **JavaScript:**
@@ -520,7 +520,7 @@ const params = new URLSearchParams({
   offset: '0'
 });
 
-const response = await fetch(`http://localhost:4000/analytics/johndoe?${params}`);
+const response = await fetch(`http://localhost:4001/analytics/johndoe?${params}`);
 const analytics = await response.json();
 console.log(analytics);
 // { profile: {...}, summary: {...}, dailyContributions: [...], assetBreakdown: [...], recentTransactions: [...] }
@@ -530,7 +530,7 @@ console.log(analytics);
 
 **cURL:**
 ```bash
-curl "http://localhost:4000/profiles/johndoe/analytics/timeseries?period=daily&from=2024-01-01&to=2024-01-31&assetCode=XLM"
+curl "http://localhost:4001/profiles/johndoe/analytics/timeseries?period=daily&from=2024-01-01&to=2024-01-31&assetCode=XLM"
 ```
 
 **JavaScript:**
@@ -542,7 +542,7 @@ const params = new URLSearchParams({
   assetCode: 'XLM'
 });
 
-const response = await fetch(`http://localhost:4000/profiles/johndoe/analytics/timeseries?${params}`);
+const response = await fetch(`http://localhost:4001/profiles/johndoe/analytics/timeseries?${params}`);
 const data = await response.json();
 console.log(data);
 // [{ date: "2024-01-01", total: "100.0000000", txCount: 5 }, ...]
@@ -552,12 +552,12 @@ console.log(data);
 
 **cURL:**
 ```bash
-curl http://localhost:4000/profiles/johndoe/analytics/assets
+curl http://localhost:4001/profiles/johndoe/analytics/assets
 ```
 
 **JavaScript:**
 ```javascript
-const response = await fetch('http://localhost:4000/profiles/johndoe/analytics/assets');
+const response = await fetch('http://localhost:4001/profiles/johndoe/analytics/assets');
 const data = await response.json();
 console.log(data);
 // { breakdown: [{ assetCode: "XLM", amount: 1000.0, percentage: 75.5 }], total: 1324.5 }
@@ -569,7 +569,7 @@ console.log(data);
 
 **cURL:**
 ```bash
-curl -X POST http://localhost:4000/profiles/johndoe/verify-email \
+curl -X POST http://localhost:4001/profiles/johndoe/verify-email \
   -H "Content-Type: application/json" \
   -d '{
     "token": "a1b2c3d4e5f6..."
@@ -578,7 +578,7 @@ curl -X POST http://localhost:4000/profiles/johndoe/verify-email \
 
 **JavaScript:**
 ```javascript
-const response = await fetch('http://localhost:4000/profiles/johndoe/verify-email', {
+const response = await fetch('http://localhost:4001/profiles/johndoe/verify-email', {
   method: 'POST',
   headers: {
     'Content-Type': 'application/json'
@@ -599,12 +599,12 @@ console.log(result);
 
 **cURL:**
 ```bash
-curl http://localhost:4000/health
+curl http://localhost:4001/health
 ```
 
 **JavaScript:**
 ```javascript
-const response = await fetch('http://localhost:4000/health');
+const response = await fetch('http://localhost:4001/health');
 const health = await response.json();
 console.log(health);
 // { ok: true, service: "NovaSupport backend", network: "Stellar Testnet", database: "connected" }
@@ -616,13 +616,13 @@ console.log(health);
 
 **cURL:**
 ```bash
-curl -X DELETE http://localhost:4000/profiles/johndoe \
+curl -X DELETE http://localhost:4001/profiles/johndoe \
   -H "Authorization: Bearer YOUR_JWT_TOKEN"
 ```
 
 **JavaScript:**
 ```javascript
-const response = await fetch('http://localhost:4000/profiles/johndoe', {
+const response = await fetch('http://localhost:4001/profiles/johndoe', {
   method: 'DELETE',
   headers: {
     'Authorization': 'Bearer YOUR_JWT_TOKEN'
@@ -639,13 +639,13 @@ console.log(response.status);
 
 **cURL:**
 ```bash
-curl http://localhost:4000/profiles/johndoe/notification-preferences \
+curl http://localhost:4001/profiles/johndoe/notification-preferences \
   -H "Authorization: Bearer YOUR_JWT_TOKEN"
 ```
 
 **JavaScript:**
 ```javascript
-const response = await fetch('http://localhost:4000/profiles/johndoe/notification-preferences', {
+const response = await fetch('http://localhost:4001/profiles/johndoe/notification-preferences', {
   headers: {
     'Authorization': 'Bearer YOUR_JWT_TOKEN'
   }
@@ -660,7 +660,7 @@ console.log(prefs);
 
 **cURL:**
 ```bash
-curl -X PATCH http://localhost:4000/profiles/johndoe/notification-preferences \
+curl -X PATCH http://localhost:4001/profiles/johndoe/notification-preferences \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer YOUR_JWT_TOKEN" \
   -d '{
@@ -672,7 +672,7 @@ curl -X PATCH http://localhost:4000/profiles/johndoe/notification-preferences \
 
 **JavaScript:**
 ```javascript
-const response = await fetch('http://localhost:4000/profiles/johndoe/notification-preferences', {
+const response = await fetch('http://localhost:4001/profiles/johndoe/notification-preferences', {
   method: 'PATCH',
   headers: {
     'Content-Type': 'application/json',
@@ -696,7 +696,7 @@ console.log(updated);
 
 **cURL:**
 ```bash
-curl -X POST http://localhost:4000/profiles/johndoe/import/github \
+curl -X POST http://localhost:4001/profiles/johndoe/import/github \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer YOUR_JWT_TOKEN" \
   -d '{
@@ -706,7 +706,7 @@ curl -X POST http://localhost:4000/profiles/johndoe/import/github \
 
 **JavaScript:**
 ```javascript
-const response = await fetch('http://localhost:4000/profiles/johndoe/import/github', {
+const response = await fetch('http://localhost:4001/profiles/johndoe/import/github', {
   method: 'POST',
   headers: {
     'Content-Type': 'application/json',
@@ -728,14 +728,14 @@ console.log(updated);
 
 **cURL:**
 ```bash
-curl "http://localhost:4000/profiles/johndoe/transactions/export" \
+curl "http://localhost:4001/profiles/johndoe/transactions/export" \
   -H "Authorization: Bearer YOUR_JWT_TOKEN" \
   -o transactions.csv
 ```
 
 **JavaScript:**
 ```javascript
-const response = await fetch('http://localhost:4000/profiles/johndoe/transactions/export', {
+const response = await fetch('http://localhost:4001/profiles/johndoe/transactions/export', {
   headers: {
     'Authorization': 'Bearer YOUR_JWT_TOKEN'
   }
@@ -751,7 +751,7 @@ const csv = await response.text();
 
 **cURL:**
 ```bash
-curl "http://localhost:4000/profiles/johndoe/webhooks/webhook-id-123/deliveries?limit=20&offset=0" \
+curl "http://localhost:4001/profiles/johndoe/webhooks/webhook-id-123/deliveries?limit=20&offset=0" \
   -H "Authorization: Bearer YOUR_JWT_TOKEN"
 ```
 
@@ -760,7 +760,7 @@ curl "http://localhost:4000/profiles/johndoe/webhooks/webhook-id-123/deliveries?
 const webhookId = 'webhook-id-123';
 const params = new URLSearchParams({ limit: '20', offset: '0' });
 const response = await fetch(
-  `http://localhost:4000/profiles/johndoe/webhooks/${webhookId}/deliveries?${params}`,
+  `http://localhost:4001/profiles/johndoe/webhooks/${webhookId}/deliveries?${params}`,
   {
     headers: { 'Authorization': 'Bearer YOUR_JWT_TOKEN' }
   }
@@ -777,7 +777,7 @@ console.log(deliveries);
 
 **cURL:**
 ```bash
-curl -X PATCH http://localhost:4000/profiles/johndoe/milestones/milestone-id-123 \
+curl -X PATCH http://localhost:4001/profiles/johndoe/milestones/milestone-id-123 \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer YOUR_JWT_TOKEN" \
   -d '{
@@ -791,7 +791,7 @@ curl -X PATCH http://localhost:4000/profiles/johndoe/milestones/milestone-id-123
 ```javascript
 const milestoneId = 'milestone-id-123';
 const response = await fetch(
-  `http://localhost:4000/profiles/johndoe/milestones/${milestoneId}`,
+  `http://localhost:4001/profiles/johndoe/milestones/${milestoneId}`,
   {
     method: 'PATCH',
     headers: {
@@ -814,7 +814,7 @@ console.log(milestone);
 
 **cURL:**
 ```bash
-curl -X DELETE http://localhost:4000/profiles/johndoe/milestones/milestone-id-123 \
+curl -X DELETE http://localhost:4001/profiles/johndoe/milestones/milestone-id-123 \
   -H "Authorization: Bearer YOUR_JWT_TOKEN"
 ```
 
@@ -822,7 +822,7 @@ curl -X DELETE http://localhost:4000/profiles/johndoe/milestones/milestone-id-12
 ```javascript
 const milestoneId = 'milestone-id-123';
 const response = await fetch(
-  `http://localhost:4000/profiles/johndoe/milestones/${milestoneId}`,
+  `http://localhost:4001/profiles/johndoe/milestones/${milestoneId}`,
   {
     method: 'DELETE',
     headers: { 'Authorization': 'Bearer YOUR_JWT_TOKEN' }
@@ -839,14 +839,14 @@ console.log(response.status);
 
 **cURL:**
 ```bash
-curl "http://localhost:4000/supporters/GCZJM35NKGVK47BB4SPBDV25477PZYIYPVVG453LPYFNXLS3FGHDXOCM?limit=20&offset=0"
+curl "http://localhost:4001/supporters/GCZJM35NKGVK47BB4SPBDV25477PZYIYPVVG453LPYFNXLS3FGHDXOCM?limit=20&offset=0"
 ```
 
 **JavaScript:**
 ```javascript
 const address = 'GCZJM35NKGVK47BB4SPBDV25477PZYIYPVVG453LPYFNXLS3FGHDXOCM';
 const params = new URLSearchParams({ limit: '20', offset: '0' });
-const response = await fetch(`http://localhost:4000/supporters/${address}?${params}`);
+const response = await fetch(`http://localhost:4001/supporters/${address}?${params}`);
 const data = await response.json();
 console.log(data);
 // { transactions: [...], total: 10, limit: 20, offset: 0 }
@@ -858,7 +858,7 @@ console.log(data);
 
 **cURL:**
 ```bash
-curl -X POST http://localhost:4000/recurring-support \
+curl -X POST http://localhost:4001/recurring-support \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer YOUR_JWT_TOKEN" \
   -d '{
@@ -872,7 +872,7 @@ curl -X POST http://localhost:4000/recurring-support \
 
 **JavaScript:**
 ```javascript
-const response = await fetch('http://localhost:4000/recurring-support', {
+const response = await fetch('http://localhost:4001/recurring-support', {
   method: 'POST',
   headers: {
     'Content-Type': 'application/json',
@@ -895,13 +895,13 @@ console.log(plan);
 
 **cURL:**
 ```bash
-curl http://localhost:4000/recurring-support \
+curl http://localhost:4001/recurring-support \
   -H "Authorization: Bearer YOUR_JWT_TOKEN"
 ```
 
 **JavaScript:**
 ```javascript
-const response = await fetch('http://localhost:4000/recurring-support', {
+const response = await fetch('http://localhost:4001/recurring-support', {
   headers: { 'Authorization': 'Bearer YOUR_JWT_TOKEN' }
 });
 
@@ -914,14 +914,14 @@ console.log(plans);
 
 **cURL:**
 ```bash
-curl http://localhost:4000/recurring-support/plan-id-123 \
+curl http://localhost:4001/recurring-support/plan-id-123 \
   -H "Authorization: Bearer YOUR_JWT_TOKEN"
 ```
 
 **JavaScript:**
 ```javascript
 const planId = 'plan-id-123';
-const response = await fetch(`http://localhost:4000/recurring-support/${planId}`, {
+const response = await fetch(`http://localhost:4001/recurring-support/${planId}`, {
   headers: { 'Authorization': 'Bearer YOUR_JWT_TOKEN' }
 });
 
@@ -933,7 +933,7 @@ console.log(plan);
 
 **cURL:**
 ```bash
-curl -X PATCH http://localhost:4000/recurring-support/plan-id-123 \
+curl -X PATCH http://localhost:4001/recurring-support/plan-id-123 \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer YOUR_JWT_TOKEN" \
   -d '{
@@ -944,7 +944,7 @@ curl -X PATCH http://localhost:4000/recurring-support/plan-id-123 \
 **JavaScript:**
 ```javascript
 const planId = 'plan-id-123';
-const response = await fetch(`http://localhost:4000/recurring-support/${planId}`, {
+const response = await fetch(`http://localhost:4001/recurring-support/${planId}`, {
   method: 'PATCH',
   headers: {
     'Content-Type': 'application/json',
@@ -961,14 +961,14 @@ console.log(updated);
 
 **cURL:**
 ```bash
-curl -X DELETE http://localhost:4000/recurring-support/plan-id-123 \
+curl -X DELETE http://localhost:4001/recurring-support/plan-id-123 \
   -H "Authorization: Bearer YOUR_JWT_TOKEN"
 ```
 
 **JavaScript:**
 ```javascript
 const planId = 'plan-id-123';
-const response = await fetch(`http://localhost:4000/recurring-support/${planId}`, {
+const response = await fetch(`http://localhost:4001/recurring-support/${planId}`, {
   method: 'DELETE',
   headers: { 'Authorization': 'Bearer YOUR_JWT_TOKEN' }
 });
@@ -983,13 +983,13 @@ console.log(response.status);
 
 **cURL:**
 ```bash
-curl -X POST http://localhost:4000/profiles/johndoe/resend-verification \
+curl -X POST http://localhost:4001/profiles/johndoe/resend-verification-email \
   -H "Authorization: Bearer YOUR_JWT_TOKEN"
 ```
 
 **JavaScript:**
 ```javascript
-const response = await fetch('http://localhost:4000/profiles/johndoe/resend-verification', {
+const response = await fetch('http://localhost:4001/profiles/johndoe/resend-verification-email', {
   method: 'POST',
   headers: { 'Authorization': 'Bearer YOUR_JWT_TOKEN' }
 });
@@ -1005,12 +1005,12 @@ console.log(result);
 
 **cURL:**
 ```bash
-curl http://localhost:4000/indexer/status
+curl http://localhost:4001/indexer/status
 ```
 
 **JavaScript:**
 ```javascript
-const response = await fetch('http://localhost:4000/indexer/status');
+const response = await fetch('http://localhost:4001/indexer/status');
 const status = await response.json();
 console.log(status);
 // { status: "running", lastProcessedLedger: 50123456, network: "TESTNET" }
@@ -1022,12 +1022,12 @@ console.log(status);
 
 **cURL:**
 ```bash
-curl http://localhost:4000/profiles/johndoe/feed.xml
+curl http://localhost:4001/profiles/johndoe/feed.xml
 ```
 
 **JavaScript:**
 ```javascript
-const response = await fetch('http://localhost:4000/profiles/johndoe/feed.xml');
+const response = await fetch('http://localhost:4001/profiles/johndoe/feed.xml');
 const xml = await response.text();
 // Returns RSS/Atom XML feed of recent supporter activity
 ```
@@ -1072,7 +1072,7 @@ All endpoints are rate-limited. Check response headers:
 
 **Example:**
 ```bash
-curl -i http://localhost:4000/profiles
+curl -i http://localhost:4001/profiles
 
 # Response headers:
 # RateLimit-Limit: 200

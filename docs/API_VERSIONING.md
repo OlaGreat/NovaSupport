@@ -10,6 +10,8 @@ NovaSupport uses URL-based API versioning. All endpoints are available under `/v
 
 Prefix every request with `/v1/`:
 
+For local development, the default backend base URL is `http://localhost:4001`.
+
 ```
 GET  /v1/profiles
 POST /v1/auth/challenge
