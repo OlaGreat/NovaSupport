@@ -412,7 +412,15 @@ export default async function ProfilePage({ params }: PageProps) {
               </div>
               {milestoneProgress !== null && (
                 <>
-                  <div className="w-full bg-white/5 h-1.5 rounded-full overflow-hidden mt-2">
+                  <div
+                    className="w-full bg-white/5 h-1.5 rounded-full overflow-hidden mt-2"
+                    role="progressbar"
+                    aria-label="Goal progress"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={Math.round(milestoneProgress)}
+                    aria-valuetext={`${milestoneProgress}% of goal reached`}
+                  >
                     <div
                       className="bg-mint h-full transition-all"
                       style={{ width: `${milestoneProgress}%` }}
