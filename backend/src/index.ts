@@ -24,7 +24,8 @@ const REQUIRED_ENV_VARS = ["DATABASE_URL", "DIRECT_URL"];
 function redact(value: string | undefined): string {
   if (!value) return "missing";
   if (value.length <= 8) return "***";
-  return `${value.slice(0, 4)}…${value.slice(-4)}`;
+  const keep = Math.min(4, Math.max(1, Math.floor(value.length / 5)));
+  return `${value.slice(0, keep)}…${value.slice(-keep)}`;
 }
 
 for (const key of REQUIRED_ENV_VARS) {
