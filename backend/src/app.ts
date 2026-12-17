@@ -2702,7 +2702,6 @@ All errors return JSON with an \`error\` field and optional \`code\`:
     supporterAddress: stellarAddress.optional().nullable(),
     recipientAddress: z.string().min(1),
     profileId: z.string().min(1),
-    supporterId: z.string().optional().nullable(),
     recurringSupportExecutionId: z.string().optional().nullable(),
   });
 
@@ -2862,7 +2861,7 @@ All errors return JSON with an \`error\` field and optional \`code\`:
    *             schema:
    *               $ref: '#/components/schemas/Error'
    */
-  v1Router.get("/profiles/:username/transactions", async (req, res) => {
+  v1Router.get("/profiles/:username/transactions", requireAuth, async (req, res) => {
     const pagination = paginationSchema.safeParse(req.query);
     if (!pagination.success) {
       return sendError(res, 400, "Invalid pagination parameters", "INVALID_PAGINATION");
@@ -2893,6 +2892,9 @@ All errors return JSON with an \`error\` field and optional \`code\`:
 
     if (!profile) {
       return sendError(res, 404, "Profile not found");
+    }
+    if (!isProfileOwner(req.auth, profile)) {
+      return sendError(res, 403, "Forbidden: You do not own this profile");
     }
 
     const where = {
@@ -3539,6 +3541,14 @@ All errors return JSON with an \`error\` field and optional \`code\`:
         return sendError(res, 400, "recipientAddress does not match profile wallet", "ADDRESS_MISMATCH");
       }
 
+      const authenticatedUser = await prisma.user.findFirst({
+        where: { email: req.auth!.walletAddress },
+        select: { id: true },
+      });
+      if (!authenticatedUser) {
+        return sendError(res, 401, "Authenticated user not found");
+      }
+
       const skipHorizonValidation = process.env.SKIP_HORIZON_VALIDATION === "true";
       if (skipHorizonValidation) {
         req.log.warn(
@@ -3601,7 +3611,11 @@ All errors return JSON with an \`error\` field and optional \`code\`:
           async (tx: any) => {
           // Only reached when verification === true, so the payment is confirmed on-chain
           const record = await tx.supportTransaction.create({
-            data: { ...parsed.data, status: "SUCCESS" },
+            data: {
+              ...parsed.data,
+              supporterId: authenticatedUser.id,
+              status: "SUCCESS",
+            },
           });
 
           if (parsed.data.recurringSupportExecutionId) {
@@ -5541,7 +5555,7 @@ All errors return JSON with an \`error\` field and optional \`code\`:
     const breakdown = rows.map((row) => ({
       assetCode: row.assetCode,
       assetIssuer: row.assetIssuer ?? null,
-      amount: Number(Number(row._sum.amount ?? 0).toFixed(7)),
+      amount: (row._sum.amount ?? 0).toFixed(7),
     }));
 
     return res.json({ breakdown });
