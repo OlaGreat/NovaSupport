@@ -4,6 +4,7 @@ import { useState, useCallback, useRef } from "react";
 import FocusTrap from "focus-trap-react";
 import { Flag, X } from "lucide-react";
 import { API_BASE_URL } from "@/lib/config";
+import { apiFetch } from "@/lib/api-client";
 
 type ReportReason = "spam" | "impersonation" | "inappropriate" | "scam";
 
@@ -61,7 +62,10 @@ export function ReportProfileModal({
       abortControllerRef.current = controller;
 
       try {
-        const res = await fetch(
+        // #1645: apiFetch sends the httpOnly auth cookie (credentials:
+        // "include") and dispatches auth:expired on a 401, so an expired
+        // session gets the app's re-auth prompt instead of a generic error.
+        const res = await apiFetch(
           `${API_BASE_URL}/v1/profiles/${username}/report`,
           {
             method: "POST",
@@ -72,6 +76,13 @@ export function ReportProfileModal({
         );
 
         if (requestId !== requestIdRef.current) return;
+
+        if (res.status === 401) {
+          // AuthExpiredListener shows the re-auth prompt; keep the form so
+          // the report can be resubmitted after signing back in.
+          setError("Your session has expired. Please sign in again to submit this report.");
+          return;
+        }
 
         if (res.status === 429) {
           setError(
