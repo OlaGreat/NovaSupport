@@ -126,7 +126,7 @@ export function EmbedWidget({
             </p>
             <p className={`font-bold ${t.text}`}>{stats.totalTransactions}</p>
           </div>
-          {stats.assetTotals?.slice(0, 1).map((a) => (
+          {stats.assetTotals?.map((a) => (
             <div key={a.assetCode}>
               <p className={`${t.muted} uppercase tracking-wider`} style={{ fontSize: "0.6rem" }}>
                 Total ({a.assetCode})

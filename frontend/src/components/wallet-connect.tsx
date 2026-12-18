@@ -65,15 +65,29 @@ export function WalletConnect({ onConnect }: WalletConnectProps = {}) {
   }, []);
 
   useEffect(() => {
-    const savedAddress = localStorage.getItem(STORAGE_KEY);
-    const savedWalletId = localStorage.getItem(STORAGE_WALLET_ID) as WalletId | null;
-    if (savedAddress && savedWalletId) {
+    let cancelled = false;
+    function restoreSession() {
+      const savedAddress = localStorage.getItem(STORAGE_KEY);
+      const savedWalletId = localStorage.getItem(STORAGE_WALLET_ID) as WalletId | null;
+      if (!savedAddress || !savedWalletId) return;
+      const adapter = getWalletAdapter(savedWalletId);
+      // Check if the wallet extension is still available before trusting the stored address
+      const available = adapter ? adapter.isAvailable() : false;
+      if (cancelled) return;
+      if (!available) {
+        // Extension gone — clear stale state and fall back to wallet picker
+        localStorage.removeItem(STORAGE_KEY);
+        localStorage.removeItem(STORAGE_WALLET_ID);
+        setStatus("Choose a wallet to connect.");
+        return;
+      }
       setAddress(savedAddress);
       setActiveWallet(savedWalletId);
-      const adapter = getWalletAdapter(savedWalletId);
       setStatus(`${adapter?.name ?? savedWalletId} connected`);
       onConnect?.(savedAddress);
     }
+    restoreSession();
+    return () => { cancelled = true; };
   }, [onConnect]);
 
   const connectWallet = useCallback(async (walletId: WalletId) => {
@@ -94,6 +108,18 @@ export function WalletConnect({ onConnect }: WalletConnectProps = {}) {
       setActiveWallet(walletId);
       setStatus(`${adapter.name} connected`);
       onConnect?.(pubkey);
+
+      // Subscribe to in-extension account changes if the adapter supports it (#1629)
+      if ("onAccountChange" in adapter && typeof (adapter as any).onAccountChange === "function") {
+        (adapter as any).onAccountChange((newAddress: string) => {
+          if (!newAddress) return;
+          localStorage.setItem(STORAGE_KEY, newAddress);
+          window.dispatchEvent(new Event("wallet-connected"));
+          setAddress(newAddress);
+          setStatus(`${adapter.name} connected`);
+          onConnect?.(newAddress);
+        });
+      }
 
       const redirectPath = localStorage.getItem("redirectAfterLogin");
       if (redirectPath) {

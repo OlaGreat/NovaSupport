@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { Trophy, Target, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -22,6 +22,7 @@ type MilestoneCardProps = {
 };
 
 function ConfettiBurst() {
+  const prefersReducedMotion = useReducedMotion();
   const particles = useMemo(() => {
     const colors = [
       "#a5ffd6", // mint
@@ -47,6 +48,8 @@ function ConfettiBurst() {
       duration: Math.random() * 0.6 + 0.8,
     }));
   }, []);
+
+  if (prefersReducedMotion) return null;
 
   return (
     <div className="absolute inset-0 pointer-events-none overflow-hidden">
@@ -85,6 +88,7 @@ function formatAmount(value: number): string {
 }
 
 export function MilestoneCard({ milestone, index = 0 }: MilestoneCardProps) {
+  const prefersReducedMotion = useReducedMotion();
   const current = parseFloat(milestone.currentAmount);
   const target = parseFloat(milestone.targetAmount);
   const progress = Number.isFinite(current) && Number.isFinite(target) && target > 0
@@ -135,8 +139,8 @@ export function MilestoneCard({ milestone, index = 0 }: MilestoneCardProps) {
         {!isReached && (
           <div className="flex-shrink-0">
             <motion.div
-              animate={{ rotate: [0, -5, 5, -3, 0] }}
-              transition={{ repeat: Infinity, duration: 3, ease: "easeInOut" }}
+              animate={prefersReducedMotion ? {} : { rotate: [0, -5, 5, -3, 0] }}
+              transition={prefersReducedMotion ? {} : { repeat: Infinity, duration: 3, ease: "easeInOut" }}
             >
               <Target size={18} className="text-steel/50" />
             </motion.div>
@@ -172,7 +176,7 @@ export function MilestoneCard({ milestone, index = 0 }: MilestoneCardProps) {
               animate={{ opacity: 1 }}
               transition={{ delay: 0.5, duration: 0.3 }}
               className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent"
-              style={{
+              style={prefersReducedMotion ? undefined : {
                 animation: "shimmer 2s ease-in-out infinite",
               }}
             />
