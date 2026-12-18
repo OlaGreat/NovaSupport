@@ -124,8 +124,16 @@ const freighterAdapter: WalletAdapter = {
   async connect() {
     const { getAddress, isAllowed, setAllowed } = await loadFreighterApi();
     const access = await isAllowed();
+    // #1632: check error field from isAllowed() before treating !isAllowed as permission denied
+    if (access.error) {
+      throw new WalletError(String(access.error), "UNKNOWN");
+    }
     if (!access.isAllowed) {
       const permission = await setAllowed();
+      // #1632: check error field from setAllowed() before treating !isAllowed as permission denied
+      if (permission.error) {
+        throw new WalletError(String(permission.error), "UNKNOWN");
+      }
       if (!permission.isAllowed)
         throw new WalletError("Freighter permission denied.", "CONNECTION_DENIED");
     }
@@ -157,11 +165,17 @@ const freighterAdapter: WalletAdapter = {
 
 // ─── Albedo ───────────────────────────────────────────────────────────────────
 
+// #1633: Albedo is a web-based intent service, not a browser extension.
+// It requires the @albedo-link/intent npm package for integration.
+// window.albedo will never be injected by an extension.
+// TODO: Install @albedo-link/intent and implement proper Albedo integration.
 const albedoAdapter: WalletAdapter = {
   id: "albedo",
   name: "Albedo",
   icon: "\u2600\uFE0F", // sun
   isAvailable() {
+    // #1633: This always returns false because window.albedo is never injected.
+    // Proper fix requires installing @albedo-link/intent package.
     if (typeof window === "undefined") return false;
     return !!(window as any).albedo;
   },

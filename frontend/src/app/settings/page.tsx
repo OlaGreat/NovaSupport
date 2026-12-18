@@ -98,9 +98,11 @@ export default function SettingsPage() {
 
       // Revoke the JWT server-side so it can't keep authenticating requests
       // as the now-deleted profile for the rest of its 1h expiry.
+      // #1635: use suppressAuthExpired to prevent false "session expired" modal
       await apiFetch(`${API_BASE_URL}/v1/auth/logout`, {
         method: "POST",
-      }).catch(() => {});
+        suppressAuthExpired: true,
+      } as RequestInit & { suppressAuthExpired?: boolean }).catch(() => {});
 
       localStorage.removeItem("username");
       // Clear wallet-connect widget state so it doesn't auto-restore a
