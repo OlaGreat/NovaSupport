@@ -308,7 +308,10 @@ export function SupportPanel({
     try {
       const account = await horizonServer.loadAccount(address);
       if (isStale()) return;
-      const xlmBalance = account.balances.find(
+      const balances = Array.isArray(account.balances) ? account.balances : [];
+      setVisitorBalances(balances as any[]);
+      setVisitorBalancesLoaded(true);
+      const xlmBalance = balances.find(
         (b: any) => b.asset_type === "native",
       );
       setBalance(xlmBalance ? xlmBalance.balance : "0");
@@ -316,6 +319,8 @@ export function SupportPanel({
       if (isStale()) return;
       if (err?.response?.status === 404 || err?.status === 404) {
         setAccountNotFound(true);
+        setVisitorBalances([]);
+        setVisitorBalancesLoaded(true);
         setBalance("0");
         if (!IS_TESTNET) {
           setBalanceError("Account not found on Stellar network");
