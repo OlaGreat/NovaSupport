@@ -103,7 +103,8 @@ export function WalletConnect({ onConnect }: WalletConnectProps = {}) {
       const pubkey = await adapter.connect();
       localStorage.setItem(STORAGE_KEY, pubkey);
       localStorage.setItem(STORAGE_WALLET_ID, walletId);
-      window.dispatchEvent(new Event("wallet-connected"));
+      // #1634: dispatch CustomEvent with address in detail so listeners can read it
+      window.dispatchEvent(new CustomEvent("wallet-connected", { detail: { address: pubkey } }));
       setAddress(pubkey);
       setActiveWallet(walletId);
       setStatus(`${adapter.name} connected`);
