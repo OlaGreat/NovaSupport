@@ -638,9 +638,13 @@ All errors return JSON with an \`error\` field and optional \`code\`:
         .map((p) => `[[ACCOUNTS]]\naddress = "${p.walletAddress}"`)
         .join("\n\n");
 
+      const backendUrl = process.env.BACKEND_URL
+        ? process.env.BACKEND_URL.replace(/\/$/, "")
+        : "https://api.novasupport.xyz";
+
       const body = [
         `NETWORK_PASSPHRASE="${stellarNetworkPassphrase()}"`,
-        `FEDERATION_SERVER="https://api.novasupport.xyz/federation"`,
+        `FEDERATION_SERVER="${backendUrl}/federation"`,
         ``,
         accountLines || `# no accounts yet`,
       ].join("\n");
@@ -689,7 +693,7 @@ All errors return JSON with an \`error\` field and optional \`code\`:
 
     try {
       const profile = await prisma.profile.findUnique({
-        where: { username },
+        where: { username: username.toLowerCase() },
         select: { walletAddress: true },
       });
 
@@ -947,13 +951,18 @@ All errors return JSON with an \`error\` field and optional \`code\`:
     const challenge = generateChallenge(walletAddress);
     const expiresAt = new Date(Date.now() + CHALLENGE_EXPIRY_MS);
 
-    await prisma.authChallenge.upsert({
-      where: { walletAddress },
-      create: { walletAddress, challenge, expiresAt },
-      update: { challenge, expiresAt },
-    });
+    try {
+      await prisma.authChallenge.upsert({
+        where: { walletAddress },
+        create: { walletAddress, challenge, expiresAt },
+        update: { challenge, expiresAt },
+      });
 
-    res.json({ challenge, walletAddress });
+      res.json({ challenge, walletAddress });
+    } catch (error) {
+      req.log.error({ err: error }, "database error in auth challenge");
+      return sendError(res, 500, "Internal server error");
+    }
   });
 
   // Verify signature and return JWT
@@ -2255,11 +2264,11 @@ All errors return JSON with an \`error\` field and optional \`code\`:
           parsed.data.email !== undefined && parsed.data.email !== profile.email;
         const newEmail = parsed.data.email;
         const emailVerificationToken =
-          emailChanged && newEmail ? randomBytes(32).toString("hex") : undefined;
+          emailChanged && newEmail ? randomBytes(32).toString("hex") : null;
         const emailVerificationExpiry =
           emailChanged && newEmail
             ? new Date(Date.now() + 24 * 60 * 60 * 1000)
-            : undefined;
+            : null;
 
         const updated = await prisma.profile.update({
           where: { username },
