@@ -107,24 +107,28 @@ The supporter signs and submits the support transaction to Stellar Testnet.
 
 **What happens:**
 
-1. Frontend builds a Stellar payment transaction using `@stellar/stellar-sdk`
-2. Frontend prepares a Soroban contract invocation calling `support()` on the contract
-3. Freighter opens for transaction approval
-4. Supporter reviews and signs the transaction
-5. Signed XDR is submitted to Horizon Testnet
-6. Transaction is confirmed on-chain
+1. The support panel builds an unsigned transaction for the selected asset.
+   - For XLM, `buildSupportIntent` tries the contract client only when a contract ID is configured. The checked-in client returns `null`, so the panel uses a direct XLM payment either way.
+   - For other assets, `buildPathPaymentIntent` builds a strict-send path payment that delivers XLM.
+2. The connected wallet adapter signs the transaction with `adapter.signTransaction`.
+3. Frontend decodes the signed XDR with `TransactionBuilder.fromXDR`.
+4. Frontend submits the transaction to Horizon with `horizonServer.submitTransaction`.
+5. On success, the panel shows the returned hash.
 
 **Key files:**
 
 - `frontend/src/lib/stellar.ts` — Stellar SDK configuration and helpers
-- `frontend/src/components/support-panel.tsx` — Transaction preparation (placeholder for full implementation)
+- `frontend/src/components/support-panel.tsx` — Signs and submits the support transaction
+- `frontend/src/lib/contract/index.ts` — Contract client, whose checked-in `buildSupportTransaction` returns null
 - `contract/contracts/support_page/src/lib.rs` — Soroban contract source
 
 **Data flow:**
 
 ```
-Frontend → Build TX → Freighter Sign → Horizon Testnet → On-chain
+Frontend → Build TX → Wallet Sign → Horizon Testnet → Show Hash
 ```
+
+Step 5 requires an actual Soroban invocation, which the current checked-in contract builder does not yet produce.
 
 ### 5. Contract Event Emitted
 
