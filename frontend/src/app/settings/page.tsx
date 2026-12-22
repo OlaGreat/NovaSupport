@@ -188,8 +188,10 @@ export default function SettingsPage() {
             Danger zone
           </h2>
           <p className="text-xs text-white/50">
-            Deleting your profile permanently removes it and all related data
-            (transactions, milestones, webhooks). This cannot be undone.
+            Deleting your profile permanently removes it along with its related
+            data such as milestones and webhooks. Support transaction history is
+            retained and cannot be deleted; profiles with transaction history
+            cannot be removed. This cannot be undone.
           </p>
 
           {deleteStep === 0 && (

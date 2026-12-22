@@ -117,7 +117,7 @@ The supporter signs and submits the support transaction to Stellar Testnet.
 **Key files:**
 
 - `frontend/src/lib/stellar.ts` — Stellar SDK configuration and helpers
-- `frontend/src/components/support-panel.tsx` — Transaction preparation (placeholder for full implementation)
+- `frontend/src/components/support-panel.tsx` — Full transaction flow: builds the Soroban `support()` invocation, requests the signature through the connected wallet adapter, and submits the signed transaction to Horizon Testnet
 - `contract/contracts/support_page/src/lib.rs` — Soroban contract source
 
 **Data flow:**
