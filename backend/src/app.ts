@@ -4200,6 +4200,8 @@ All errors return JSON with an \`error\` field and optional \`code\`:
    * /profiles/{username}/avatar:
    *   post:
    *     summary: Update profile avatar
+   *     security:
+   *       - bearerAuth: []
    *     parameters:
    *       - in: path
    *         name: username
@@ -4218,6 +4220,10 @@ All errors return JSON with an \`error\` field and optional \`code\`:
    *     responses:
    *       200:
    *         description: Avatar updated
+   *       401:
+   *         description: Unauthorized - authentication required
+   *       403:
+   *         description: Forbidden - not the profile owner
    *       404:
    *         description: Profile not found
    *       413:
@@ -4323,7 +4329,7 @@ All errors return JSON with an \`error\` field and optional \`code\`:
    *     summary: List all available badges
    *     responses:
    *       200:
-   *         description: Array of badges
+   *         description: Object wrapping the badge list — the response body is `{ badges: Badge[] }`, not a bare array
    *       500:
    *         description: Internal server error
    */
